@@ -1,0 +1,35 @@
+# Harvest Watch
+
+A browser typing game: tell the Elder's story, word by word, and the hungry animals sit down to listen instead of taking the rice. Start each word with the last letter of the one before to grow a chain.
+
+This is a local prototype. The idea is in [docs/concept.md](docs/concept.md), and how it goes online is in [docs/plan.md](docs/plan.md).
+
+## Play
+
+Needs Node 24 or newer, and pnpm. Run `pnpm install` once, then:
+
+- `pnpm dev`, and open http://localhost:3939
+- `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
+- `pnpm test` checks the rules, and `pnpm test:browser` plays the built game in Chrome, Safari's engine and two phones (`npx playwright install` gets the browsers)
+- `pnpm check` and `pnpm lint` check the types and the style
+- `pnpm balance` plays 40 nights with stand-in typists of different speeds and habits; `pnpm balance charms` shows what each upgrade is worth
+
+Every run has new words. Adding `?seed=5` fixes them, `?night=2` opens another evening's tale, and `?auto=60` plays by itself at 60 words a minute, with `&kit=gong,echo` to start with those upgrades.
+
+## Where things are
+
+SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, knows nothing about Svelte or the page:
+
+- `words.ts`: the words
+- `nights.ts`: the tales, and how one telling is made from a number
+- `rules.ts`: the whole game without a screen; a recorded run plays back to the same score, which is how a server will check it
+- `stage.ts`, `puppets.ts`, `charms.ts`: the drawing
+- `sound.ts`: the sounds, made in the browser
+- `music.ts`: placeholder music, kept apart so a musician's work can replace it whole
+- `typists.ts`: the stand-in players
+
+Around it:
+
+- `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
+- `src/lib/components/`: the screens
+- `src/routes/+page.svelte`: the page, and the keyboard

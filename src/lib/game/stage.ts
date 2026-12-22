@@ -1,0 +1,814 @@
+// Draws the night: the lit cloth, the terraces, the guests and their words, the chain's thread and
+// whoever is listening. It only looks at the run; the rules never depend on it.
+import {
+	FAR,
+	LIT,
+	SACKS,
+	links,
+	promised,
+	target,
+	type Charm,
+	type Guest,
+	type Happening,
+	type Run
+} from './rules.ts';
+import { puppet, granary, sack, listener, INK, TOP, type Listener } from './puppets.ts';
+import { emblem } from './charms.ts';
+import { seeded, type Kind } from './nights.ts';
+
+const CREAM = '#fff3dc';
+const GOLD = '#ffc04d';
+// The lamp's light through the night, from its middle out. The last is dawn.
+const SKIES = [
+	['#fff0c4', '#fcd88f', '#e99a4e', '#a44a35', '#5c2630'],
+	['#ffeabc', '#fac77c', '#df7f45', '#963b35', '#4d1f2e'],
+	['#ffe2b0', '#f3ab68', '#c95f45', '#7c2d3b', '#3a1930'],
+	['#ffdba6', '#e6975f', '#a94c55', '#5d2848', '#29142f'],
+	['#fffaf0', '#fdecd2', '#f6cfb4', '#d9a7a6', '#a88596']
+];
+const DAWN = SKIES.length - 1;
+const SIZE: Record<Kind, number> = { crow: 0.98, monkey: 0.95, boar: 1.08, rhino: 1.32 };
+/** Where each kind walks, as shares of the screen's height, one for each lane. */
+const LANES: Record<Kind, number[]> = {
+	crow: [0.25, 0.5, 0.37],
+	monkey: [0.66, 0.58],
+	boar: [0.79],
+	rhino: [0.73]
+};
+
+const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+const mix = (first: string, second: string, share: number) => {
+	const [a, b] = [rgb(first), rgb(second)];
+	return `#${a
+		.map((value, index) =>
+			Math.round(value + (b[index] - value) * share)
+				.toString(16)
+				.padStart(2, '0')
+		)
+		.join('')}`;
+};
+const ease = (share: number) => 1 - (1 - Math.min(1, Math.max(0, share))) ** 4;
+
+/** What a charm says when it does its work. The rest only flare up. */
+const SAYS: Partial<Record<Charm, string>> = {
+	scarecrow: 'Turned away',
+	knot: 'The knot held',
+	drum: 'Steady',
+	cakes: 'A sack came back',
+	echo: 'Echo'
+};
+
+interface Place {
+	x: number;
+	y: number;
+	level: number;
+	scale: number;
+	sway: number;
+	tilt: number;
+}
+interface Point {
+	x: number;
+	y: number;
+}
+/** Something passing: a guest leaving, a mark floating up, a wave, or a thread between two guests. */
+type Passing = { from: number; lasts: number } & (
+	| { is: 'guest'; guest: Guest; place: Place; to?: Point; sack?: boolean }
+	| { is: 'mark'; mark: string; x: number; y: number; small?: boolean }
+	| { is: 'wave'; x: number; y: number }
+	| { is: 'thread'; x: number; y: number; to: Point }
+);
+interface Box extends Point {
+	width: number;
+	height: number;
+}
+interface View {
+	width: number;
+	height: number;
+	unit: number;
+	tall: boolean;
+	scale: number;
+	top: number;
+	bottom: number;
+	span: number;
+	size: number;
+	door: number;
+	legible: number;
+}
+/** Who was where just before something happened, and the chain they left. */
+export interface Before {
+	guests: Map<number, Guest>;
+	chain: string[];
+}
+export type Stage = NonNullable<ReturnType<typeof makeStage>>;
+
+export function makeStage(canvas: HTMLCanvasElement) {
+	const context = canvas.getContext('2d', { alpha: false })!;
+	const calm = matchMedia('(prefers-reduced-motion: reduce)');
+	let view: View = {
+		width: 0,
+		height: 0,
+		unit: 1,
+		tall: false,
+		scale: 1,
+		top: 14,
+		bottom: 0,
+		span: 0,
+		size: 1,
+		door: 270,
+		legible: 16
+	};
+	let backdrop: { picture: OffscreenCanvas; shade: number; light: string; rim: string } | null =
+		null;
+	let sky = 0;
+	let clock = 0;
+	let going: Passing[] = []; // guests on their way out of the play, and short-lived marks
+	let seats: { kind: Listener; from: number }[] = [];
+	let fallen: { words: string[]; from: number } | null = null;
+	let spoken: Point | null = null; // where the last finished word was
+	const gained = new Map<Charm, Point & { from: number }>(); // when each charm was taken, and from where on the page
+	const flares = new Map<Charm, number>(); // when each charm last did something
+	const pushed = new Map<number, { by: number; from: number }>(); // guests still sliding back from a push
+	const lifts = new Map<number, number>(); // how far each word is nudged up, so words never cover each other
+
+	function measure() {
+		const { clientWidth, clientHeight } = canvas;
+		// Mid-resize a page can have no size at all: keep the last one until it does.
+		if (clientWidth < 2 || clientHeight < 2) return;
+		const density = Math.min(2, devicePixelRatio || 1);
+		const tall = clientWidth < clientHeight * 1.15;
+		const unit = tall ? clientWidth / 780 : Math.min(clientWidth / 1500, clientHeight / 780);
+		const [width, height] = [clientWidth / unit, clientHeight / unit];
+		const crowd = tall ? 104 : 128;
+		const [top, bottom] = [14, height - crowd];
+		const span = bottom - top;
+		view = {
+			width,
+			height,
+			unit,
+			tall,
+			top,
+			bottom,
+			span,
+			scale: unit * density,
+			size: (tall ? 0.8 : 1) * Math.min(1, span / 600),
+			door: tall ? 190 : 270,
+			legible: 16 / unit // no word is ever smaller than 16 pixels
+		};
+		canvas.width = Math.round(clientWidth * density);
+		canvas.height = Math.round(clientHeight * density);
+		backdrop = null;
+	}
+	const observer = new ResizeObserver(measure);
+	observer.observe(canvas);
+	measure();
+
+	/** The cloth and everything painted on it that doesn't move, kept until the light changes. */
+	function paintBackdrop(shade: number) {
+		const { width, top, bottom, span, scale } = view;
+		const from = Math.min(DAWN - 1, Math.floor(shade));
+		const colors = SKIES[from].map((color, index) =>
+			mix(color, SKIES[from + 1][index], shade - from)
+		);
+		const picture = new OffscreenCanvas(canvas.width, canvas.height);
+		const paint = picture.getContext('2d')!;
+		paint.scale(scale, scale);
+		paint.fillStyle = '#140b0b';
+		paint.fillRect(0, 0, width, view.height);
+		paint.save();
+		paint.beginPath();
+		paint.rect(0, top, width, span);
+		paint.clip();
+		const lamp = paint.createRadialGradient(
+			width / 2,
+			top + span * 0.24,
+			0,
+			width / 2,
+			top + span * 0.24,
+			Math.max(width * 0.6, span * 0.95)
+		);
+		[0, 0.24, 0.56, 0.86, 1].forEach((stop, index) => lamp.addColorStop(stop, colors[index]));
+		paint.fillStyle = lamp;
+		paint.fillRect(0, top, width, span);
+
+		// Volcanoes: slopes that steepen to a broken top, with a band of cloud across each.
+		const cone = (middle: number, peak: number, reach: number, color: string) => {
+			const [x, y, base] = [width * middle, top + span * peak, top + span * 0.72];
+			paint.fillStyle = color;
+			paint.beginPath();
+			paint.moveTo(x - reach, base);
+			paint.bezierCurveTo(x - reach * 0.45, base - 10, x - reach * 0.16, y + 50, x - 26, y);
+			paint.quadraticCurveTo(x - 8, y + 12, x + 4, y + 5);
+			paint.quadraticCurveTo(x + 14, y - 4, x + 24, y + 2);
+			paint.bezierCurveTo(x + reach * 0.18, y + 55, x + reach * 0.5, base - 12, x + reach, base);
+			paint.fill();
+		};
+		const reach = Math.max(420, width * 0.36);
+		cone(0.74, 0.3, reach, mix(colors[2], colors[3], 0.18) + '99');
+		cone(0.36, 0.42, reach * 0.8, mix(colors[2], colors[3], 0.36) + '99');
+		paint.strokeStyle = colors[1] + '77';
+		paint.lineCap = 'round';
+		for (const [x, y, length, thick] of [
+			[0.62, 0.45, 0.2, 13],
+			[0.7, 0.485, 0.14, 8],
+			[0.28, 0.53, 0.15, 10],
+			[0.37, 0.56, 0.1, 7]
+		]) {
+			paint.lineWidth = thick;
+			paint.beginPath();
+			paint.moveTo(width * x, top + span * y);
+			paint.lineTo(width * (x + length), top + span * y);
+			paint.stroke();
+		}
+		const random = seeded(39);
+		[
+			[0.61, 20, 0.12],
+			[0.72, 17, 0.42],
+			[0.84, 12, 0.74]
+		].forEach(([share, wave, dark], layer) => {
+			const color = mix(colors[3], mix(colors[4], INK, 0.35), dark);
+			const edge = (x: number) =>
+				top + span * share + Math.sin((x / width) * 7 + layer * 1.9) * wave * 0.7;
+			paint.fillStyle = paint.strokeStyle = color;
+			paint.beginPath();
+			paint.moveTo(0, bottom);
+			for (let x = 0; x <= width + 30; x += 30) paint.lineTo(x, edge(x));
+			paint.lineTo(width, bottom);
+			paint.fill();
+			paint.lineWidth = 2.4;
+			for (let x = 6; x < width; x += 24) {
+				const [lean, tall] = [6 + random() * 6, 14 + random() * 11];
+				paint.beginPath();
+				paint.moveTo(x, edge(x) + 4);
+				paint.quadraticCurveTo(x + 1, edge(x) - tall * 0.6, x + lean, edge(x) - tall);
+				paint.stroke();
+			}
+		});
+		// The weave of the cloth.
+		paint.fillStyle = '#3a120a0b';
+		for (let y = top; y < bottom; y += 4) paint.fillRect(0, y, width, 1.4);
+		for (let x = 0; x < width; x += 4) paint.fillRect(x, top, 1.4, span);
+		paint.restore();
+		// Its red hem.
+		paint.fillStyle = '#7c1f2a';
+		paint.fillRect(0, top - 14, width, 14);
+		paint.fillRect(0, bottom, width, 18);
+		paint.fillStyle = '#e0a24d';
+		for (let x = 4; x < width; x += 24)
+			for (const [y, tall] of [
+				[top - 2, 9],
+				[bottom + 14, 10]
+			]) {
+				paint.beginPath();
+				paint.moveTo(x, y);
+				paint.lineTo(x + 8, y - tall);
+				paint.lineTo(x + 16, y);
+				paint.fill();
+			}
+		return {
+			picture,
+			shade,
+			light: mix(colors[1], colors[0], 0.35),
+			rim: mix('#d98a4a', colors[2], 0.3)
+		};
+	}
+
+	function placeOf(guest: Pick<Guest, 'id' | 'kind' | 'at' | 'lane'>): Place {
+		const { width, door, top, span, size } = view;
+		const push = pushed.get(guest.id);
+		const share = (guest.at + (push ? push.by * (1 - ease((clock - push.from) / 0.7)) : 0)) / FAR;
+		const still = calm.matches ? 0 : 1;
+		const bob =
+			guest.kind === 'crow'
+				? Math.sin(clock * 2.6 + guest.id) * 7
+				: -Math.abs(Math.sin(clock * 3.2 + guest.id)) * (guest.kind === 'monkey' ? 9 : 3);
+		return {
+			x: door + share * (width + 40 - door),
+			y: top + span * LANES[guest.kind][guest.lane] + bob * still,
+			level: top + span * LANES[guest.kind][guest.lane], // without the bobbing, so words hold still to be read
+			scale: SIZE[guest.kind] * size,
+			sway: (clock * 3 + guest.id * 1.7) * still,
+			tilt: guest.kind === 'crow' ? Math.sin(clock * 1.4 + guest.id) * 0.06 * still : 0
+		};
+	}
+
+	function plaque(guest: Guest, place: Place, boxes: Box[], run: Run, aimed: boolean) {
+		const size = Math.max(view.tall ? 34 : 31, view.legible) * (guest.sentence ? 1.15 : 1);
+		context.font = `650 ${size}px "Plus Jakarta Sans Variable"`;
+		const typed = aimed ? run.typed : '';
+		const ahead = guest.sentence
+			? guest.sentence.slice(guest.said + 1, guest.said + (view.tall ? 2 : 4)).join(' ')
+			: '';
+		const wordWidth = context.measureText(guest.word).width;
+		const aheadWidth = ahead ? context.measureText(` ${ahead}`).width : 0;
+		const carries = links(run, guest);
+		// What a link would pay, so the chain is worth looking for.
+		const pays = carries ? `×${promised(run, guest)}` : '';
+		const paysWidth = pays ? size * 0.3 + context.measureText(pays).width * 0.8 : 0;
+		const [width, height] = [wordWidth + aheadWidth + paysWidth + 36, size * 1.5];
+		const x = Math.min(view.width - width - 10, Math.max(10, place.x - width / 2));
+		const wanted = Math.max(
+			view.top + 6,
+			place.level - TOP[guest.kind] * place.scale - height * 0.75
+		);
+		// Whoever is nearest keeps their place; anyone behind moves their word clear of it.
+		let y = wanted;
+		let down = false;
+		for (let tries = 0; tries < 12; tries++) {
+			const hit = boxes.find(
+				(box) =>
+					x < box.x + box.width + 8 &&
+					box.x < x + width + 8 &&
+					y < box.y + box.height + 5 &&
+					box.y < y + height + 5
+			);
+			if (!hit) break;
+			// Up first; once there's no room above, down from there.
+			if (!down && hit.y - height - 6 < view.top + 6) down = true;
+			y = down ? hit.y + hit.height + 6 : hit.y - height - 6;
+		}
+		boxes.push({ x, y, width, height });
+		const lift = lifts.get(guest.id) ?? y - wanted;
+		const eased = lift + (y - wanted - lift) * 0.25;
+		lifts.set(guest.id, eased);
+		y = wanted + eased;
+		const paint = () => {
+			context.font = `650 ${size}px "Plus Jakarta Sans Variable"`;
+			context.fillStyle = '#1d100ef4';
+			context.beginPath();
+			context.roundRect(x, y, width, height, height / 2);
+			context.fill();
+			context.textAlign = 'left';
+			context.textBaseline = 'middle';
+			const line = y + height * 0.52;
+			// Letters already typed go dim. Gold is only ever the chain: here, the letter that links,
+			// lit the same way as the letter it answers at the end of the chain.
+			context.fillStyle = '#a07d68';
+			context.fillText(typed, x + 18, line);
+			context.fillStyle = CREAM;
+			const typedWidth = wordWidth - context.measureText(guest.word.slice(typed.length)).width;
+			context.fillText(guest.word.slice(typed.length), x + 18 + typedWidth, line);
+			if (carries && !typed && !(guest.sentence && guest.said)) {
+				const first = context.measureText(guest.word[0]).width;
+				context.fillStyle = GOLD;
+				context.beginPath();
+				context.roundRect(x + 8, y + 5, first + 12, height - 10, 12);
+				context.fill();
+				context.fillStyle = INK;
+				context.fillText(guest.word[0], x + 18, line);
+			}
+			if (pays) {
+				context.fillStyle = GOLD;
+				context.font = `750 ${size * 0.8}px "Plus Jakarta Sans Variable"`;
+				context.fillText(pays, x + 18 + wordWidth + aheadWidth + size * 0.3, line);
+				context.font = `650 ${size}px "Plus Jakarta Sans Variable"`;
+			}
+			if (ahead) {
+				context.fillStyle = '#d8b898';
+				context.fillText(` ${ahead}`, x + 18 + wordWidth, line);
+			}
+		};
+		return { x: x + 4, y: y + height / 2, paint };
+	}
+
+	/** The chain's last words, strung from the granary's roof. */
+	function garland(words: string[], drop: number, alpha: number, toward?: Point | null) {
+		if (!words.length) return;
+		const count = view.tall ? 4 : 6;
+		const shown = words.slice(-count);
+		const [startX, gap] = [view.tall ? 74 : 110, view.tall ? 128 : 138];
+		const points = shown.map((word, index) => ({
+			word,
+			x: startX + index * gap,
+			y: view.top + 58 + Math.sin(index * 1.3) * 7 + drop * (1 + index * 0.35)
+		}));
+		context.globalAlpha = alpha;
+		const thread = new Path2D();
+		points.forEach(({ x, y }, index) =>
+			index ? thread.quadraticCurveTo(x - gap / 2, y + 20, x, y) : thread.moveTo(x, y)
+		);
+		if (toward) {
+			const last = points[points.length - 1];
+			thread.quadraticCurveTo(
+				(last.x + toward.x) / 2,
+				Math.max(last.y, toward.y) + 34,
+				toward.x,
+				toward.y
+			);
+		}
+		context.lineCap = 'round';
+		context.strokeStyle = '#1d100e';
+		context.lineWidth = 9;
+		context.stroke(thread);
+		context.strokeStyle = GOLD;
+		context.lineWidth = 5;
+		context.stroke(thread);
+		context.font = `750 ${Math.max(view.tall ? 25 : 22, view.legible * 0.75)}px "Plus Jakarta Sans Variable"`;
+		context.textAlign = 'center';
+		context.textBaseline = 'alphabetic';
+		points.forEach(({ word, x, y }, index) => {
+			if (toward !== undefined && index === points.length - 1) {
+				// The last word holds the letter the next one must start with, so that letter is lit up.
+				context.font = `700 ${Math.max(view.tall ? 32 : 29, view.legible)}px "Plus Jakarta Sans Variable"`;
+				context.textAlign = 'left';
+				const [head, tail] = [word.slice(0, -1), word.slice(-1)];
+				const headWidth = context.measureText(head).width;
+				const tailWidth = context.measureText(tail).width;
+				const height = view.tall ? 50 : 46;
+				const left = Math.max(8, x - (headWidth + tailWidth) / 2 - 16);
+				context.fillStyle = INK;
+				context.beginPath();
+				context.roundRect(left, y - height / 2, headWidth + tailWidth + 38, height, height / 2);
+				context.fill();
+				context.fillStyle = GOLD;
+				context.beginPath();
+				context.roundRect(
+					left + 16 + headWidth,
+					y - height / 2 + 5,
+					tailWidth + 16,
+					height - 10,
+					12
+				);
+				context.fill();
+				context.textBaseline = 'middle';
+				context.fillStyle = CREAM;
+				context.fillText(head, left + 14, y + 2);
+				context.fillStyle = INK;
+				context.fillText(tail, left + 24 + headWidth, y + 2);
+				return;
+			}
+			context.fillStyle = INK;
+			context.beginPath();
+			context.arc(x, y, 9, 0, 7);
+			context.fill();
+			context.fillStyle = GOLD;
+			context.beginPath();
+			context.arc(x, y, 5, 0, 7);
+			context.fill();
+			context.fillStyle = INK;
+			context.fillText(word, x, y - 17);
+		});
+		context.globalAlpha = 1;
+	}
+
+	function seatFor(index: number) {
+		const { width, tall } = view;
+		const across = Math.max(6, Math.floor(width / (tall ? 88 : 92)));
+		const row = Math.floor(index / across) % 3;
+		// Seats fill from the middle out, each row between the heads of the one in front.
+		const order = index % across;
+		const seat = Math.floor(across / 2) + (order % 2 ? -1 : 1) * Math.ceil(order / 2);
+		return {
+			x: ((seat + (across % 2 ? 0.5 : 0) + (row % 2) * 0.5) / across) * width,
+			y: view.height - (tall ? 40 : 48) + row * 17,
+			row
+		};
+	}
+
+	/** Where a charm stands once it's taken: beside the sacks, on a small round of lit cloth. */
+	const placeFor = (index: number) => ({
+		x: (view.tall ? 262 : 548) + index * (view.tall ? 88 : 100),
+		y: view.bottom - (view.tall ? 50 : 54),
+		radius: view.tall ? 38 : 42
+	});
+
+	function kit(run: Run, light: string) {
+		run.charms.forEach((charm, index) => {
+			const place = placeFor(index);
+			const flare = Math.max(0, 1 - (clock - (flares.get(charm) ?? -9)) / 0.7);
+			let { x, y, radius } = place;
+			const flight = gained.get(charm);
+			const share = flight ? ease((clock - flight.from) / 0.9) : 1;
+			if (flight && share < 1) {
+				const from = { x: flight.x / view.unit, y: flight.y / view.unit };
+				x = from.x + (x - from.x) * share;
+				y = from.y + (y - from.y) * share - Math.sin(share * Math.PI) * 60;
+				radius *= 1 + (1 - share) * 1.2;
+			}
+			radius *= 1 + flare * 0.22;
+			if (flare) {
+				context.strokeStyle = CREAM;
+				context.globalAlpha = flare;
+				context.lineWidth = 6 * flare;
+				context.beginPath();
+				context.arc(x, y, radius + (1 - flare) * 46, 0, 7);
+				context.stroke();
+				context.globalAlpha = 1;
+			}
+			// A scarecrow who has sent both guests away is done, and dims.
+			const spent = (charm === 'scarecrow' && !run.scarecrows) || (charm === 'knot' && !run.knot);
+			context.globalAlpha = spent && !flare ? 0.45 : 1;
+			context.fillStyle = INK;
+			context.beginPath();
+			context.arc(x, y, radius + 4, 0, 7);
+			context.fill();
+			const cloth = mix(light, '#fff8e6', 0.35 + flare * 0.5);
+			context.fillStyle = cloth;
+			context.beginPath();
+			context.arc(x, y, radius, 0, 7);
+			context.fill();
+			emblem(context, charm, {
+				x,
+				y,
+				scale: (radius / 42) * 0.62,
+				light: cloth,
+				time: calm.matches ? 0 : clock
+			});
+			context.globalAlpha = 1;
+		});
+	}
+
+	/** What just happened, turned into something to see. */
+	function notice(run: Run, event: Happening, before: Before) {
+		const guest = 'id' in event ? before.guests.get(event.id) : undefined;
+		if (event.type === 'word' && guest) {
+			const place = placeOf(guest);
+			spoken = place;
+			going.push({
+				is: 'mark',
+				mark: `+${event.worth.toLocaleString('en-US')}`,
+				x: Math.min(view.width - 60, place.x),
+				y: place.y - 40,
+				from: clock,
+				lasts: 0.9
+			});
+		}
+		if (event.type === 'sat' && guest) {
+			going.push({
+				is: 'guest',
+				guest,
+				place: placeOf(guest),
+				to: seatFor(seats.length),
+				from: clock,
+				lasts: 0.75
+			});
+			seats.push({ kind: guest.kind, from: clock + 0.6 });
+		}
+		if (event.type === 'stole' && guest)
+			going.push({
+				is: 'guest',
+				guest,
+				place: placeOf(guest),
+				from: clock,
+				lasts: 1.1,
+				sack: true
+			});
+		if (event.type === 'turned' && guest)
+			going.push({ is: 'guest', guest, place: placeOf(guest), from: clock, lasts: 1.1 });
+		if (event.type === 'broke') {
+			fallen = { words: before.chain, from: clock };
+			going.push({
+				is: 'mark',
+				mark: event.kept
+					? `The kite kept ${event.kept} of ${event.links}`
+					: `Chain of ${event.links} ended`,
+				x: view.tall ? 210 : 260,
+				y: view.top + 150,
+				from: clock,
+				lasts: 1.4
+			});
+		}
+		if (event.type === 'lit') {
+			flares.set(event.charm, clock);
+			const { x, y } = placeFor(run.charms.indexOf(event.charm));
+			const says = SAYS[event.charm];
+			if (says)
+				going.push({
+					is: 'mark',
+					mark: says,
+					small: true,
+					x,
+					y: y - 62,
+					from: clock,
+					lasts: 1.2
+				});
+			if (event.charm === 'gong') {
+				going.push({ is: 'wave', x, y, from: clock, lasts: 0.9 });
+				for (const one of run.guests) {
+					const was = before.guests.get(one.id);
+					if (was) pushed.set(one.id, { by: was.at - one.at, from: clock });
+				}
+			}
+		}
+		if (event.type === 'echo' && guest && spoken)
+			going.push({
+				is: 'thread',
+				x: spoken.x,
+				y: spoken.y,
+				to: placeOf(guest),
+				from: clock,
+				lasts: 0.7
+			});
+	}
+
+	function draw(
+		run: Run | null,
+		elapsed: number,
+		{ shade, seen = true }: { shade: number; seen?: boolean }
+	) {
+		if (!view.width) return;
+		clock += elapsed;
+		sky += (shade - sky) * Math.min(1, elapsed * 0.8);
+		if (Math.abs(shade - sky) < 0.01) sky = shade;
+		const step = Math.round(sky * 24) / 24;
+		if (!backdrop || backdrop.shade !== step) backdrop = paintBackdrop(step);
+		const { light, rim } = backdrop;
+		const { width, top, bottom, span, size, tall } = view;
+		context.setTransform(1, 0, 0, 1, 0, 0);
+		context.drawImage(backdrop.picture, 0, 0);
+		context.setTransform(view.scale, 0, 0, view.scale, 0, 0);
+
+		context.save();
+		context.beginPath();
+		context.rect(0, top, width, span);
+		context.clip();
+		if (run?.charms.includes('lantern')) {
+			// The lantern's reach, behind everything, so it's plain where guests slow down.
+			const reach = (LIT / FAR) * (width + 40 - view.door);
+			const glow = context.createRadialGradient(
+				view.door,
+				top + span * 0.6,
+				0,
+				view.door,
+				top + span * 0.6,
+				reach
+			);
+			['#fff3c98c', '#fff3c966', '#fff3c92e', '#fff3c900'].forEach((color, index) =>
+				glow.addColorStop(index / 3, color)
+			);
+			context.fillStyle = glow;
+			context.fillRect(0, top, view.door + reach, span);
+		}
+		const house = {
+			x: tall ? 104 : 142,
+			y: bottom - 150 * size - 14 - (tall ? 46 : 0),
+			scale: size * (tall ? 0.95 : 1)
+		};
+		granary(context, { ...house, light });
+		for (let index = 0; index < SACKS; index++)
+			sack(context, {
+				x: tall ? 40 + index * 50 : 278 + index * 56,
+				y: bottom - 34,
+				scale: tall ? 0.78 : 0.9,
+				light,
+				full: index < (run?.sacks ?? SACKS)
+			});
+
+		going = going.filter((one) => clock - one.from < one.lasts);
+		if (run && seen) kit(run, light);
+		// The title screen's company; small phones have room for fewer.
+		if (!run && canvas.clientHeight > 420)
+			for (const [kind, x, y, id] of (tall
+				? [
+						['crow', 0.8, 0.09, 1],
+						['boar', 0.74, 0.86, 3]
+					].slice(0, canvas.clientHeight > 700 ? 2 : 1)
+				: [
+						['crow', 0.77, 0.24, 1],
+						['monkey', 0.93, 0.62, 2],
+						['boar', 0.83, 0.82, 3]
+					]) as [Kind, number, number, number][])
+				puppet(context, kind, {
+					...placeOf({ kind, id, at: 0, lane: 0 }),
+					x: width * x,
+					y: top + span * y,
+					light
+				});
+		if (run && seen) {
+			// The heavy guests are drawn first, so the small ones pass in front.
+			const order: Record<Kind, number> = { rhino: 0, boar: 1, monkey: 2, crow: 3 };
+			const guests = [...run.guests].sort(
+				(first, second) => order[first.kind] - order[second.kind] || second.at - first.at
+			);
+			const places = new Map(guests.map((guest) => [guest.id, placeOf(guest)]));
+			for (const guest of guests) puppet(context, guest.kind, { ...places.get(guest.id)!, light });
+			for (const one of going) {
+				if (one.is !== 'guest') continue;
+				const share = (clock - one.from) / one.lasts;
+				const { place } = one;
+				if (one.to)
+					puppet(context, one.guest.kind, {
+						...place,
+						light,
+						x: place.x + (one.to.x - place.x) * ease(share) * 0.5,
+						y: place.y + (bottom + 60 - place.y) * share ** 2,
+						scale: place.scale * (1 - share * 0.35)
+					});
+				else {
+					context.save();
+					context.translate(place.x + share * 260, place.y);
+					context.scale(-1, 1);
+					puppet(context, one.guest.kind, { ...place, x: 0, y: 0, light, alpha: 1 - share ** 3 });
+					if (one.sack) sack(context, { x: -60, y: -30, scale: 0.8, light, full: true });
+					context.restore();
+				}
+			}
+			for (const one of going) {
+				const share = (clock - one.from) / one.lasts;
+				if (one.is === 'wave')
+					for (const lag of [0, 0.16, 0.32]) {
+						const spread = Math.max(0, share - lag) / (1 - lag);
+						if (!spread) continue;
+						context.globalAlpha = (1 - spread) * 0.8;
+						context.strokeStyle = CREAM;
+						context.lineWidth = 16 * (1 - spread) + 2;
+						context.beginPath();
+						context.arc(one.x, one.y, 40 + ease(spread) * width * 0.8, 0, 7);
+						context.stroke();
+					}
+				if (one.is === 'thread') {
+					context.globalAlpha = 1 - share ** 2;
+					context.strokeStyle = CREAM;
+					context.lineCap = 'round';
+					context.lineWidth = 7;
+					context.setLineDash([2, 16]);
+					context.lineDashOffset = -share * 90;
+					context.beginPath();
+					context.moveTo(one.x, one.y);
+					context.quadraticCurveTo(
+						(one.x + one.to.x) / 2,
+						Math.min(one.y, one.to.y) - 90,
+						one.to.x,
+						one.to.y
+					);
+					context.stroke();
+					context.setLineDash([]);
+				}
+				context.globalAlpha = 1;
+			}
+			const boxes: Box[] = [];
+			const aimed = target(run);
+			let toward: Point | null = null;
+			const near = [...run.guests].sort(
+				(first, second) =>
+					Number(second === aimed) - Number(first === aimed) || first.at - second.at
+			);
+			const plaques = near.map((guest) =>
+				plaque(guest, places.get(guest.id)!, boxes, run, guest === aimed)
+			);
+			if (aimed && links(run, aimed)) toward = plaques[0];
+			for (const id of lifts.keys()) if (!places.has(id)) lifts.delete(id);
+			if (fallen) {
+				const share = (clock - fallen.from) / 0.8;
+				if (share < 1) garland(fallen.words, share ** 2 * 260, 1 - share);
+				else fallen = null;
+			}
+			garland(run.chain, 0, 1, toward);
+			// Farthest first, so the word being typed is always on top.
+			for (const one of plaques.reverse()) one.paint();
+			context.textAlign = 'center';
+			for (const one of going) {
+				if (one.is !== 'mark') continue;
+				const share = (clock - one.from) / one.lasts;
+				context.globalAlpha = 1 - share ** 2;
+				context.font = `800 ${(tall ? 36 : 32) * (one.small ? 0.8 : 1)}px "Plus Jakarta Sans Variable"`;
+				context.lineWidth = 7;
+				context.lineJoin = 'round';
+				context.strokeStyle = CREAM;
+				context.fillStyle = INK;
+				context.strokeText(one.mark, one.x, one.y - ease(share) * 60);
+				context.fillText(one.mark, one.x, one.y - ease(share) * 60);
+				context.globalAlpha = 1;
+			}
+		}
+		context.restore();
+
+		// Whoever is listening, back row first. Tompel's village always sends one cat.
+		const everyone: { kind: Listener; from: number }[] = run
+			? [{ kind: 'cat', from: -9 }, ...seats]
+			: [];
+		const drawn = everyone.map((seat, index) => ({ ...seat, ...seatFor(index) }));
+		for (const seat of drawn.sort((first, second) => first.row - second.row)) {
+			const up = ease((clock - seat.from) / 0.7);
+			if (clock < seat.from) continue;
+			const nod = calm.matches ? 0 : Math.sin(clock * 1.1 + seat.x) * 1.5;
+			listener(context, seat.kind, {
+				x: seat.x,
+				y: seat.y + (1 - up) * 90 + nod,
+				scale: tall ? 0.72 : 0.84,
+				rim
+			});
+		}
+	}
+
+	return {
+		draw,
+		notice,
+		/** A charm was taken: it flies from this point on the canvas to its place. */
+		gain(charm: Charm, x: number, y: number) {
+			if (!calm.matches) gained.set(charm, { x, y, from: clock });
+		},
+		/** Seats these listeners at once, without their walk. */
+		fill(kinds: Kind[], shade: number) {
+			sky = shade;
+			seats = kinds.map((kind) => ({ kind, from: clock - 9 }));
+		},
+		reset() {
+			going = [];
+			seats = [];
+			fallen = spoken = null;
+			for (const memory of [lifts, gained, flares, pushed]) memory.clear();
+		},
+		close: () => observer.disconnect(),
+		DAWN
+	};
+}

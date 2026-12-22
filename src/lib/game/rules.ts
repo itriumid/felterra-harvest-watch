@@ -1,0 +1,375 @@
+// Harvest Watch's rules, apart from drawing, sound and the page, so a test or a server can run them.
+// Time moves in ticks, 60 a second. The same night, the same pace and the same recorded letters
+// always end in the same score: that's what lets a server check one.
+
+import type { Coming, Kind, Night } from './nights.ts';
+
+export type Pace = 'keyboard' | 'touch';
+export type Charm = keyof typeof CHARMS;
+export interface Guest extends Pick<Coming, 'kind' | 'word' | 'sentence' | 'lane'> {
+	id: number;
+	/** How far they still have to go. */
+	at: number;
+	/** How much of their sentence has been told. */
+	said: number;
+}
+/** Something that happened, for the page to show and play. The rules never read these. */
+export type Happening =
+	| { type: 'miss' | 'gong' | 'charm' | 'dawn' | 'empty' }
+	| { type: 'word'; id: number; word: string; worth: number; links: number; linked: boolean }
+	| { type: 'broke'; links: number; kept: number }
+	| { type: 'lit'; charm: Charm }
+	| { type: 'echo'; id: number; word: string }
+	| { type: 'sat'; id: number; kind: Kind }
+	| { type: 'turned' | 'stole'; id: number }
+	| { type: 'scene'; scene: number };
+/** A letter, "-" for letting go of a word, or a charm that was chosen; each at its tick. */
+export type Entry = [tick: number, letter: string] | [tick: number, what: 'charm', charm: Charm];
+export interface Run {
+	night: Night;
+	pace: Pace;
+	tick: number;
+	phase: 'playing' | 'charm' | 'over';
+	scene: number;
+	/** Which of the scene's guests comes next. */
+	next: number;
+	wait: number;
+	guests: Guest[];
+	typed: string;
+	sloppy: boolean;
+	chain: string[];
+	links: number;
+	longest: number;
+	score: number;
+	sacks: number;
+	listeners: Kind[];
+	correct: number;
+	misses: number;
+	charms: Charm[];
+	scarecrows: number;
+	knot: boolean;
+	hush: number;
+	dawn: boolean;
+	log: Entry[];
+	events: Happening[];
+	nextId: number;
+}
+
+export const TICKS = 60;
+/** The way a guest walks: from FAR, where they come in, down to 0, the granary's door. */
+export const FAR = 1000;
+export const SACKS = 4;
+export const SACK_WORTH = 400;
+/** What a chain multiplies a word's worth by, link by link: gently at first, then steeply. */
+const PAYS = [1, 1, 2, 3, 5, 7, 10, 13, 16, 20];
+export const MOST = PAYS[PAYS.length - 1];
+/** Ticks everyone stops to listen when a word carries the chain on. */
+const HUSH = 45;
+/** Charms are offered after these scenes, counted from 0. */
+export const CHARM_AFTER = [0, 2, 4];
+export const PAUSE = 110;
+/** Guests to keep in sight, for whoever types fast enough to clear the field. */
+const COMPANY = 3;
+/** The gong sounds every time a chain grows by this much. */
+const GONG = 4;
+/** How long a chain the greedy granary asks for. */
+const GREEDY = 4;
+/** The lantern's light reaches this far from the granary. */
+export const LIT = 320;
+
+/** Seconds each kind takes to reach the granary, before the scenes quicken. */
+const CROSSING: Record<Kind, number> = { crow: 17, monkey: 23, boar: 36, rhino: 46 };
+/** How far one finished word of the finale's sentence sends its guest back. */
+const TAKEN_ABACK = 34;
+/** Thumbs are slower: guests walk and arrive at this share of the pace. */
+export const PACE: Record<Pace, number> = { keyboard: 1, touch: 0.68 };
+
+export const CHARMS = {
+	scarecrow: {
+		name: 'The Scarecrow',
+		does: 'Turns away the next two guests who reach the granary.'
+	},
+	echo: {
+		name: 'Echo',
+		does: 'A word also wins another guest whose word starts with the same letter, for the same pay.'
+	},
+	knot: { name: 'Loose Knot', does: 'Forgives one broken chain in every scene.' },
+	greedy: {
+		name: 'Greedy Granary',
+		does: 'Chains of four or more pay double. Costs one sack now.'
+	},
+	gong: { name: 'The Gong', does: 'Every fourth link sends everyone back a good way.' },
+	saga: { name: 'Long Saga', does: 'Words of seven letters or more count as two links.' },
+	drum: { name: 'Steady Drum', does: 'A wrong letter no longer halves what a word pays.' },
+	lantern: {
+		name: 'Firefly Lantern',
+		does: "Guests walk at half speed once they're near the granary."
+	},
+	cakes: { name: 'Rice Cakes', does: 'One lost sack comes back at the start of every scene.' },
+	kite: { name: 'Kite String', does: 'A broken chain keeps a third of its links.' }
+};
+
+export function newRun(night: Night, pace: Pace = 'keyboard'): Run {
+	return {
+		night,
+		pace,
+		tick: 0,
+		phase: 'playing',
+		scene: 0,
+		next: 0,
+		wait: PAUSE,
+		guests: [],
+		typed: '',
+		sloppy: false,
+		chain: [],
+		links: 0,
+		longest: 0,
+		score: 0,
+		sacks: SACKS,
+		listeners: [],
+		correct: 0,
+		misses: 0,
+		charms: [],
+		scarecrows: 0,
+		knot: false,
+		hush: 0,
+		dawn: false,
+		log: [],
+		events: [],
+		nextId: 1
+	};
+}
+
+const has = (run: Run, charm: Charm) => run.charms.includes(charm);
+export const lastLetter = (run: Run) => run.chain.at(-1)?.at(-1) ?? null;
+/** Would this guest's word carry the chain on? A sentence always follows on from itself. */
+export const links = (run: Run, guest: Guest) =>
+	run.links > 0 && (guest.word[0] === lastLetter(run) || (!!guest.sentence && guest.said > 0));
+export const multiplier = (run: Run, count = run.links) =>
+	PAYS[Math.min(PAYS.length - 1, count)] * (has(run, 'greedy') && count >= GREEDY ? 2 : 1);
+/** How many links a guest's word adds. However long a sentence is, all of it is one link. */
+const weight = (run: Run, { word, sentence, said }: Guest) =>
+	sentence && said ? 0 : has(run, 'saga') && word.length >= 7 ? 2 : 1;
+/** How many times over this guest's word would pay if it were finished next, carrying the chain on. */
+export const promised = (run: Run, guest: Guest) => multiplier(run, run.links + weight(run, guest));
+
+/** The guest being typed: the nearest whose word starts with what's typed so far. */
+export function target(run: Run, typed = run.typed): Guest | null {
+	if (!typed) return null;
+	let nearest: Guest | null = null;
+	for (const guest of run.guests)
+		if (guest.word.startsWith(typed) && (!nearest || guest.at < nearest.at)) nearest = guest;
+	return nearest;
+}
+
+/** One letter. Returns "hit", "word", "miss" or "ignored". */
+export function type(run: Run, letter: string): 'hit' | 'word' | 'miss' | 'ignored' {
+	if (run.phase !== 'playing') return 'ignored';
+	run.log.push([run.tick, letter]);
+	const typed = run.typed + letter;
+	const guest = target(run, typed);
+	if (!guest) {
+		run.misses++;
+		if (run.typed) run.sloppy = true;
+		run.events.push({ type: 'miss' });
+		return 'miss';
+	}
+	run.typed = typed;
+	run.correct++;
+	if (typed !== guest.word) return 'hit';
+	finish(run, guest);
+	return 'word';
+}
+
+/** Lets go of the word being typed. */
+export function letGo(run: Run) {
+	if (run.phase !== 'playing' || !run.typed) return;
+	run.log.push([run.tick, '-']);
+	run.typed = '';
+	run.sloppy = false;
+}
+
+/** Says that a charm just did its work, so it can be seen doing it. */
+const lit = (run: Run, charm: Charm) => run.events.push({ type: 'lit', charm });
+
+function finish(run: Run, guest: Guest) {
+	const { word } = guest;
+	const linked = links(run, guest);
+	let forgiven = false;
+	if (run.links && !linked && has(run, 'knot') && run.knot) {
+		run.knot = false;
+		forgiven = true;
+		lit(run, 'knot');
+	}
+	if (!linked && !forgiven) {
+		const kept = has(run, 'kite') ? Math.floor(run.links / 3) : 0;
+		if (run.links > 1) run.events.push({ type: 'broke', links: run.links, kept });
+		if (kept) lit(run, 'kite');
+		run.links = kept;
+		run.chain = [];
+	}
+	const before = run.links;
+	const added = weight(run, guest);
+	run.links += added;
+	if (before && added) run.hush = HUSH;
+	run.chain.push(word);
+	run.longest = Math.max(run.longest, run.links);
+	// A stumble on the way halves the word, but doesn't break the chain.
+	const halved = run.sloppy && !has(run, 'drum');
+	const worth = Math.round((word.length * 10 * multiplier(run)) / (halved ? 2 : 1));
+	run.score += worth;
+	run.events.push({
+		type: 'word',
+		id: guest.id,
+		word,
+		worth,
+		links: run.links,
+		linked: linked || forgiven
+	});
+	if (run.sloppy && !halved) lit(run, 'drum');
+	if (has(run, 'greedy') && run.links >= GREEDY) lit(run, 'greedy');
+	if (added > 1) lit(run, 'saga');
+	run.typed = '';
+	run.sloppy = false;
+	if (has(run, 'gong') && Math.floor(run.links / GONG) > Math.floor(before / GONG)) {
+		for (const other of run.guests) other.at = Math.min(FAR, other.at + 170);
+		run.events.push({ type: 'gong' });
+		lit(run, 'gong');
+	}
+	if (guest.sentence && ++guest.said < guest.sentence.length) {
+		guest.word = guest.sentence[guest.said];
+		guest.at = Math.min(FAR, guest.at + TAKEN_ABACK);
+		return;
+	}
+	seat(run, guest);
+	if (has(run, 'echo')) {
+		const other = run.guests
+			.filter((one) => !one.sentence && one.word[0] === word[0])
+			.sort((first, second) => first.at - second.at)[0];
+		if (other) {
+			run.score += other.word.length * 10 * multiplier(run);
+			run.events.push({ type: 'echo', id: other.id, word: other.word });
+			lit(run, 'echo');
+			seat(run, other);
+		}
+	}
+}
+
+function seat(run: Run, guest: Guest) {
+	run.guests = run.guests.filter((one) => one !== guest);
+	run.listeners.push(guest.kind);
+	run.events.push({ type: 'sat', id: guest.id, kind: guest.kind });
+}
+
+/** Three charms at a time. One that was passed over doesn't come back that night. */
+export const offered = (run: Run) =>
+	run.night.offers.slice(run.charms.length * 3, run.charms.length * 3 + 3);
+
+export function choose(run: Run, charm: Charm) {
+	if (run.phase !== 'charm' || !offered(run).includes(charm)) return false;
+	run.log.push([run.tick, 'charm', charm]);
+	run.charms.push(charm);
+	if (charm === 'scarecrow') run.scarecrows = 2;
+	if (charm === 'greedy') run.sacks = Math.max(1, run.sacks - 1);
+	run.phase = 'playing';
+	openScene(run);
+	return true;
+}
+
+function openScene(run: Run) {
+	run.scene++;
+	run.next = 0;
+	run.wait = PAUSE;
+	run.knot = has(run, 'knot');
+	run.events.push({ type: 'scene', scene: run.scene });
+	if (has(run, 'cakes') && run.sacks < SACKS) {
+		run.sacks++;
+		lit(run, 'cakes');
+	}
+}
+
+function finishNight(run: Run, dawn: boolean) {
+	run.phase = 'over';
+	run.dawn = dawn;
+	if (dawn) run.score += run.sacks * SACK_WORTH;
+	run.events.push({ type: dawn ? 'dawn' : 'empty' });
+}
+
+/** Moves time on by one tick. */
+export function step(run: Run) {
+	if (run.phase !== 'playing') return;
+	run.tick++;
+	const pace = PACE[run.pace];
+	const scene = run.night.scenes[run.scene];
+	const quicker = 1 + run.scene * 0.07;
+	const listening = run.hush > 0;
+	if (listening) run.hush--;
+	// Leaving swaps in a new list, so this walk through the old one stays whole.
+	for (const guest of listening ? [] : run.guests) {
+		guest.at -=
+			(FAR / (CROSSING[guest.kind] * TICKS)) *
+			pace *
+			(guest.kind === 'rhino' ? 1 : quicker) *
+			(has(run, 'lantern') && guest.at < LIT ? 0.5 : 1);
+		if (guest.at > 0) continue;
+		const dropped = target(run) === guest;
+		run.guests = run.guests.filter((one) => one !== guest);
+		if (dropped) {
+			run.typed = '';
+			run.sloppy = false;
+		}
+		if (run.scarecrows > 0) {
+			run.scarecrows--;
+			run.events.push({ type: 'turned', id: guest.id });
+			lit(run, 'scarecrow');
+			continue;
+		}
+		run.sacks = Math.max(0, run.sacks - (guest.kind === 'rhino' ? 2 : 1));
+		run.events.push({ type: 'stole', id: guest.id });
+		if (!run.sacks) return finishNight(run, false);
+	}
+	run.wait -= pace;
+	if (run.next < scene.length) {
+		// A thin crowd brings the next guest sooner, so there's a choice of words to chain. Not once
+		// anyone has come some way in, though: whoever is struggling isn't sent more.
+		if (
+			run.next > 0 &&
+			run.guests.length < COMPANY &&
+			run.guests.every((guest) => guest.at > FAR * 0.78)
+		)
+			run.wait = Math.min(run.wait, 24);
+		if (run.wait <= 0) {
+			const coming = scene[run.next++];
+			run.guests.push({ ...coming, id: run.nextId++, at: FAR, said: 0 });
+			run.wait = scene[run.next]?.after ?? 0;
+		}
+	} else if (!run.guests.length) {
+		if (run.scene === run.night.scenes.length - 1) return finishNight(run, true);
+		if (CHARM_AFTER.includes(run.scene)) {
+			run.phase = 'charm';
+			run.events.push({ type: 'charm' });
+		} else openScene(run);
+	}
+}
+
+export const accuracy = (run: Run) =>
+	run.correct + run.misses ? run.correct / (run.correct + run.misses) : 1;
+/** Words a minute, five letters to a word, over the time guests were on their way. */
+export const wordsAMinute = (run: Run) =>
+	run.tick ? run.correct / 5 / (run.tick / TICKS / 60) : 0;
+
+/** Plays a recorded run again from its letters alone, the way a server would check a score. */
+export function replay(night: Night, pace: Pace, log: Entry[]): Run | null {
+	const run = newRun(night, pace);
+	for (const [tick, what, charm] of log) {
+		while (run.tick < tick && run.phase === 'playing') step(run);
+		if (run.tick !== tick) return null;
+		if (what === 'charm') {
+			if (!charm || !choose(run, charm)) return null;
+		} else if (what === '-') letGo(run);
+		else if (type(run, what) === 'ignored') return null;
+	}
+	while (run.phase === 'playing') step(run);
+	run.events.length = 0;
+	return run;
+}

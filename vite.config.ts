@@ -1,0 +1,39 @@
+import adapter from '@sveltejs/adapter-cloudflare';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			adapter: adapter(),
+			// The page is prerendered, so the policy goes out in its <meta> tag, with a hash for the one
+			// inline script SvelteKit starts it with. `frame-ancestors` can't go there; it's in `_headers`.
+			csp: {
+				mode: 'hash',
+				directives: {
+					'default-src': ['none'],
+					'script-src': ['self'],
+					'style-src': ['self'],
+					// SvelteKit's route announcer, a hidden line for screen readers, has this one inline style.
+					'style-src-attr': [
+						'unsafe-hashes',
+						'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='
+					],
+					'font-src': ['self'],
+					'img-src': ['self'],
+					'connect-src': ['self'],
+					'base-uri': ['none'],
+					'form-action': ['none']
+				}
+			}
+		})
+	],
+	// Never inline files as data: URLs; the policy above only allows files served from the site itself.
+	build: { assetsInlineLimit: 0 },
+	server: { port: 3939 },
+	test: {
+		expect: { requireAssertions: false },
+		include: ['src/**/*.test.ts'],
+		environment: 'node'
+	}
+});

@@ -1,0 +1,84 @@
+# Plan: putting Harvest Watch online
+
+What has to be true for people to compete fairly, and the order to build it in. The game itself is in [concept.md](concept.md).
+
+## Stack
+
+| Part                 | Today                       | Online                                                      |
+| -------------------- | --------------------------- | ----------------------------------------------------------- |
+| Rules, words, nights | TypeScript, no dependencies | The same modules, run by both the browser and the server    |
+| Drawing              | Canvas 2D                   | The same                                                    |
+| Sound                | Web Audio, made in code     | The same, until a musician's recordings replace the music   |
+| Menus and pages      | HTML and one script         | SvelteKit with Svelte 5, as on itrium.id and Amber          |
+| Hosting              | A small local Node server   | Cloudflare Workers                                          |
+| Data                 | This browser only           | Cloudflare D1, a SQLite database                            |
+| Bot check            | None                        | Cloudflare Turnstile, plus our own checks                   |
+| Tests                | Node's test runner          | Vitest for the rules, Playwright for the pages, as in Amber |
+
+No game engine and no WebSockets: nothing in a daily field happens live between players.
+
+## A ranked run
+
+1. **Begin.** The browser asks to start. The server draws a random number for this run, and answers with it and a signed ticket: who, which number, keyboard or touch, and when it started. The words, guests and charms all come from that number.
+2. **Play.** Everything happens in the browser. The connection can drop without spoiling the run.
+3. **Finish.** The browser sends the ticket and the recording: every letter and when it was typed, about 6 KB. It doesn't send a score, because the server works that out.
+4. **Check.** The server plays the recording again, checks the clock and the rhythm, and holds the result for a day.
+5. **Save.** The player picks a name and makes a passkey, or signs in with one. Turnstile is checked here. The result moves to the board.
+
+**The server draws the number, never the browser.** Otherwise a player could try thousands and keep the luckiest. Each player can only begin so many runs an hour, and a run left unfinished still counts toward that.
+
+**Play as often as you like; the best run of the day counts.** Every run has new words, so there's nothing to memorize. Some runs are luckier than others, and more tries help. That's the price of a game you can keep playing.
+
+**A day** runs from midnight to midnight UTC, which is 7 in the morning in Jakarta. A run counts for the night it began in.
+
+## Stopping cheats
+
+| Check                                               | Stops                                          |
+| --------------------------------------------------- | ---------------------------------------------- |
+| The server replays the recording                    | Made-up scores and edited runs                 |
+| The ticket's clock against the run's length         | Runs finished faster than they could be played |
+| Rhythm: speed, evenness, time to find the next word | Simple scripts                                 |
+| Turnstile when saving                               | Scripts without a real browser                 |
+| Rate limits                                         | Floods                                         |
+| Removing a player                                   | Whoever gets through anyway                    |
+
+- Turnstile passes last five minutes and work once, so it is asked for at saving and not at the start. The server must verify each one.
+- Cloudflare's rate limits count separately in each of its locations. They slow a flood; they aren't an exact quota.
+- Odd results are held for a person to look at, never deleted by a rule alone. Fast people exist.
+- **What still gets through:** a patient script that types like a person. The first board accepts that.
+
+## Sign-in
+
+- Playing needs nothing. Saving a score needs a name and a passkey on `itrium.id`, so a later Itrium game can use the same one.
+- The server keeps a random player number, the name, public keys, and a hashed recovery code. No email address.
+- Every page that asks for the passkey is checked against a list of our own addresses.
+- It starts as a separate module with its own tables inside this game. It becomes its own service when a second game needs it, and not before.
+- **To prove first:** the usual library, SimpleWebAuthn, doesn't list Cloudflare Workers as supported. Try it there before building on it.
+
+## Data
+
+- `players`: number, name, when they joined, whether they're hidden
+- `passkeys`: public key, its player, when it was last used
+- `results`: night, the run's number, keyboard or touch, language, player, score, longest chain, listeners, state (held, shown or hidden)
+- `recordings`: the letters behind a result. Kept for each board's top hundred; the rest are deleted after 30 days.
+
+Names are checked against a list of blocked words, and can be reported.
+
+## Cost
+
+It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000 database rows written a day, and Turnstile is free. The tightest limit is 10 ms of processor time a request. Replaying a run takes about 0.5 ms on a fast laptop, 1.6 ms at worst. That must be measured again on Cloudflare itself. The paid plan starts at 5 US dollars a month.
+
+## Order of work
+
+1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
+2. **Online without a board.** The server hands out runs and checks them. Friends play it.
+3. **The board.** Passkeys, names, Turnstile, tonight's board for keyboard and for touch.
+4. **Looking after it.** Held results, reports, removing players, a weekly board.
+5. **Indonesian.** Its own words, balance and board.
+
+**Stop point:** a month after the board opens, if a few dozen people aren't playing daily, stop before building live matches.
+
+## To decide
+
+- **The address.** `harvest.itrium.id` is the working idea.
+- **Tales.** Three exist. About 14 are needed before the board opens.

@@ -1,0 +1,86 @@
+<!doctype html><meta charset="utf-8"><title>Harvest Watch: style frame</title>
+<style>@font-face{font-family:J;src:url(jakarta.woff2);font-weight:200 800}html,body{margin:0;background:#120b0a}svg{display:block}text{font-family:J}</style>
+<script type="module">
+// ?phone draws the tall frame. Everything is shapes in code: silhouettes, holes cut for the light, rods and joints.
+const phone = location.search.includes('phone'), W = phone?780:1600, H = phone?1688:900
+const INK='#1d100e', LIGHT='#f7cf86', PINK='#febfca', CREAM='#fff3dc', P=[]
+const add=s=>P.push(s), rnd=(s=>()=>(s=Math.imul(s^s>>>15,2246822519)+1|0,(s>>>0)/4294967296))(39)
+const g=(x,y,s,r,body)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">${body}</g>`
+const path=(d,f=INK)=>`<path d="${d}" fill="${f}" fill-rule="evenodd"/>`
+const line=(d,w,c=INK)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`
+const dot=(x,y,r,c=LIGHT)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
+const petal=(x,y,l,w,a,c=LIGHT)=>`<path transform="translate(${x} ${y}) rotate(${a})" d="M0 0Q${l/2} ${-w} ${l} 0Q${l/2} ${w} 0 0Z" fill="${c}"/>`
+const flower=(x,y,r)=>[0,60,120,180,240,300].map(a=>petal(x,y,r,r*.3,a)).join('')
+const rod=(x,y,l)=>line(`M${x} ${y}V${y+l}`,2.6,'#1d100ecc')
+function crow(wing){let s=rod(10,20,420);for(let i=0;i<8;i++){const a=wing-i*13,l=98-i*5;s+=petal(8,-6,l,17,a,INK)+petal(8+Math.cos(a*Math.PI/180)*34,-6+Math.sin(a*Math.PI/180)*34,l*.5,3.6,a)}
+ s+=path('M-84 4L-44 -14C-38 -36 -12 -38 4 -24C34 -14 62 2 104 12L84 20L110 30L80 31L94 46C46 46 4 40 -14 26C-30 18 -40 10 -46 6Z')
+ s+=line('M-22 -32Q-24 -54 -6 -56Q6 -54 0 -44',5)+line('M-12 -33Q-4 -46 10 -42',4)+line('M10 38L4 58M4 58l-10 5M4 58l5 8M26 40L24 60M24 60l-9 6M24 60l7 6',4)
+ s+=dot(-30,-14,5)+dot(-30,-14,2,INK);for(let i=0;i<5;i++)s+=petal(-8+i*17,2+i*5,13,4,18);for(let i=0;i<7;i++)s+=dot(-14+i*14,18+i*2.5,2);return s}
+function monkey(){let s=rod(6,20,420)+line('M-20 -44L2 -12',22)
+ s+=line('M36 40C80 56 104 20 86 -14C74 -36 46 -26 54 -8C58 2 70 -2 68 -10',9)
+ s+=line('M20 36L46 70L22 98L4 100',15)+line('M4 38L-28 62L-20 96L-38 100',14)
+ s+=path('M-24 -26C0 -44 34 -28 40 6C46 40 24 58 2 54C-20 50 -24 28 -20 10Z')
+ s+=line('M20 -20L48 -52L24 -86L14 -92',12)+line('M-14 -14L-56 -4L-88 -30L-98 -28',12)
+ s+=path('M-68 -56C-66 -68 -58 -70 -54 -80C-46 -100 -12 -102 -4 -78C4 -58 -8 -34 -28 -32C-44 -30 -52 -38 -64 -42C-72 -46 -70 -50 -68 -56Z')
+ s+=path('M-48 -90L-52 -116L-38 -104L-30 -126L-20 -104L-4 -114L-10 -88Z')+dot(0,-68,11)+dot(0,-68,6,INK)
+ s+=path('M-50 -72Q-40 -82 -30 -70Q-40 -64 -50 -72Z',LIGHT)+dot(-41,-72,3,INK)+line('M-62 -48Q-50 -44 -42 -52',2.4,LIGHT)+dot(-30,-104,3)
+ s+=flower(8,6,15)+[0,1,2,3,4,5].map(i=>dot(-12+i*8,34+Math.sin(i)*2,2.2)).join('')+line('M-14 24Q8 32 34 20',2.4,LIGHT)
+ for(const[x,y]of[[48,-52],[-56,-4],[46,70],[-28,62],[20,-20],[-14,-14]])s+=dot(x,y,3.2)
+ return s}
+function boar(){let s=rod(20,30,420)
+ for(let i=0;i<17;i++){const t=i/16,x=-52+t*160,y=-46-Math.sin(t*2.5)*30+t*26;s+=petal(x,y+10,38,7,-112+t*70,INK)}
+ s+=line('M-34 34L-46 72L-34 100L-48 102',20)+line('M66 34L88 66L74 98L60 102',20)+line('M-6 40L-4 78L10 100L-4 103',16)+line('M96 24L116 60L108 98L96 102',16)
+ s+=path('M-150 26C-154 10 -140 6 -128 2C-112 -10 -100 -26 -80 -38C-50 -66 10 -78 54 -62C98 -48 122 -18 118 14C114 44 78 58 34 56C-6 56 -36 54 -60 48C-86 48 -110 46 -128 42C-142 40 -148 34 -150 26Z')
+ s+=path('M-78 -36L-86 -74L-56 -52Z')+line('M116 -2Q142 -8 138 14Q132 24 128 14',6)
+ s+=line('M-124 34Q-134 12 -118 0',7,CREAM)+path('M-98 -4Q-86 -16 -74 -4Q-86 4 -98 -4Z',LIGHT)+dot(-87,-5,3.4,INK)+dot(-142,20,3)
+ s+=flower(20,-14,30)+dot(20,-14,5,INK)+line('M-46 -34Q-26 -8 -46 26',3,LIGHT)+line('M78 -40Q58 -10 80 30',3,LIGHT)
+ for(let i=0;i<9;i++)s+=dot(-30+i*12,34+Math.sin(i*.7)*4,2.6);for(const x of[-36,64])s+=petal(x-4,-20,4,3,90)
+ for(const[x,y]of[[-46,72],[88,66],[-34,34],[66,34]])s+=dot(x,y,3.6);return s}
+function granary(){let s=line('M-62 150V44M62 150V44M-20 150V44M22 150V44',13)+path('M-86 44H86V56H-86Z')+path('M-66 46L-82 -40H82L66 46Z')
+ s+=path('M-124 -30C-84 -58 -40 -108 -22 -168L-34 -196L0 -176L34 -196L22 -168C40 -108 84 -58 124 -30C80 -40 -80 -40 -124 -30Z')
+ for(let r=0;r<4;r++)for(let i=-r-1;i<=r+1;i++)s+=petal(i*20,-128+r*24,15,4,90)
+ s+=path('M-20 42V-14Q0 -34 20 -14V42Z','#ffe2a6');for(const x of[-46,46])s+=flower(x,4,15);return s}
+const sack=(x,y)=>g(x,y,1,0,path('M-24 28C-34 4 -22 -14 -9 -20L-14 -32L0 -27L14 -32L9 -20C22 -14 34 4 24 28Z')+line('M-10 -20H10',3,LIGHT)+petal(0,14,18,4,-90)+petal(0,14,14,3.4,-130)+petal(0,14,14,3.4,-50))
+function plaque(x,y,word,typed,next,fs=phone?34:32){const w=word.length*fs*.62+36,h=fs*1.55
+ return `<g transform="translate(${x-w/2} ${y})"><rect width="${w}" height="${h}" rx="${h/2}" fill="#1d100ef2" ${next?`stroke="${PINK}" stroke-width="4"`:''}/><text x="${w/2}" y="${h*.68}" text-anchor="middle" font-size="${fs}" font-weight="650" letter-spacing="1.5" fill="${CREAM}"><tspan fill="${PINK}">${word.slice(0,typed)}</tspan>${word.slice(typed)}</text></g>`}
+// ---- the screen, the lamp behind it, the terraces ----
+const top=phone?150:70, bot=phone?1010:730, cx=W*.5, ly=top+(phone?250:150)
+add(`<defs><radialGradient id="l" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${ly}" r="${phone?720:930}"><stop offset="0" stop-color="#fff0c4"/><stop offset=".22" stop-color="#fcd88f"/><stop offset=".55" stop-color="#e99a4e"/><stop offset=".85" stop-color="#a44a35"/><stop offset="1" stop-color="#5c2630"/></radialGradient>
+<filter id="soft"><feGaussianBlur stdDeviation="1.1"/></filter><filter id="far"><feGaussianBlur stdDeviation="3.5"/></filter><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+<filter id="weave"><feTurbulence type="fractalNoise" baseFrequency=".9 .5" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .3  0 0 0 0 .12  0 0 0 0 .06  0 0 0 .22 -.03"/></filter><clipPath id="c"><rect y="${top}" width="${W}" height="${bot-top}"/></clipPath></defs>`)
+add(`<rect width="${W}" height="${H}" fill="#140b0b"/><g clip-path="url(#c)"><rect y="${top}" width="${W}" height="${bot-top}" fill="url(#l)"/>`)
+const terrace=(y,amp,c,ph)=>{let d=`M0 ${bot}V${y}`;for(let x=0;x<=W;x+=W/6)d+=`Q${x+W/12} ${y-amp*Math.sin(x/W*5+ph)} ${x+W/6} ${y+amp*.4*Math.cos(x/W*7+ph)}`;return path(d+`V${bot}Z`,c)}
+const span=bot-top
+add(`<g filter="url(#far)">${path(`M0 ${top+span*.62}L${W*.2} ${top+span*.36}L${W*.33} ${top+span*.52}L${W*.62} ${top+span*.24}L${W*.8} ${top+span*.46}L${W} ${top+span*.34}V${bot}H0Z`,'#c9713f66')}</g>`)
+;[[.62,20,'#a9523a88'],[.72,18,'#7e382fb0'],[.82,14,'#4d211fe0']].forEach(([k,a,c],i)=>{add(terrace(top+span*k,a,c,i*1.7));for(let x=8;x<W;x+=phone?22:26){const y=top+span*k+rnd()*8;add(line(`M${x} ${y+10}Q${x+2} ${y-8} ${x+8+rnd()*5} ${y-14-rnd()*8}`,2.4,c))}})
+add(`<g filter="url(#soft)">`)
+const G=phone?{x:112,y:760,s:.84}:{x:150,y:562,s:1.06}; add(g(G.x,G.y,G.s,0,granary()))
+const pests=phone?[[crow(-62),500,300,.95,3,'kite',2,0],[monkey(),330,560,.95,0,'lantern',0,0],[crow(-20),650,470,.8,-4,'eel',0,1],[boar(),600,800,.95,0,'evergreen',0,1]]
+ :[[crow(-62),720,238,1.05,4,'kite',2,0],[monkey(),560,520,.98,0,'lantern',0,0],[crow(-20),1130,200,.92,-5,'eel',0,1],[boar(),1010,575,1.12,0,'evergreen',0,1],[monkey(),1440,470,.92,0,'umbrella',0,0]]
+for(const[a,x,y,s,r]of pests)add(g(x,y,s,r,a)); add('</g>')
+// the thread that ties the chain: from each finished word to the next
+const T=phone?[[150,330],[260,250],[400,230],[500,300]]:[[210,330],[350,205],[540,165],[720,238]]
+const thread=`M${T[0]}Q${T[0][0]+40} ${T[0][1]-90} ${T[1]}T${T[2]}T${T[3]}`
+add(line(thread,9,'#1d100e88')+`<g filter="url(#glow)">${line(thread,12,PINK)}</g>`+line(thread,4.5,PINK))
+for(const[i,w]of[[0,'reed'],[1,'duck']]){const[x,y]=T[i];add(dot(x,y,8,INK)+dot(x,y,5,PINK)+`<text x="${x+(phone?0:0)}" y="${y-18}" text-anchor="middle" font-size="${phone?26:24}" font-weight="700" fill="${INK}">${w}</text>`)}
+for(const[,x,y,s,,w,t,n]of pests)add(plaque(Math.min(x,W-(w.length*11+(phone?24:18))),y-(w==='evergreen'?128:w==='lantern'||w==='umbrella'?178:w==='kite'?-64:118)*s,w,t,n))
+add(`<rect y="${top}" width="${W}" height="${bot-top}" filter="url(#weave)"/></g>`)
+// ---- the frame of the screen: a red cloth border with a woven edge, and the log the puppets stand in ----
+add(`<rect y="${top-16}" width="${W}" height="16" fill="#7c1f2a"/><rect y="${bot}" width="${W}" height="20" fill="#7c1f2a"/>`)
+for(let x=6;x<W;x+=24)add(path(`M${x} ${top-3}l8 -10l8 10z`,'#e0a24d')+path(`M${x} ${bot+16}l8 -11l8 11z`,'#e0a24d'))
+// ---- those who stopped to listen, in front of the screen ----
+const A='#0c0606',rim='#d98a4a'
+const cat=`<path d="M-46 90C-50 36 -36 14 -28 4C-38 -14 -36 -44 -33 -62L-14 -44Q0 -48 14 -44L33 -62C36 -44 38 -14 28 4C36 14 50 36 46 90Z" fill="${A}" stroke="${rim}" stroke-width="2.5"/>`
+const mon=`<path d="M-48 90C-50 30 -34 12 -22 4C-30 -4 -32 -14 -32 -20C-50 -18 -50 -44 -32 -42C-26 -66 26 -66 32 -42C50 -44 50 -18 32 -20C32 -14 30 -4 22 4C34 12 50 30 48 90Z" fill="${A}" stroke="${rim}" stroke-width="2.5"/>`
+const bird=`<path d="M-34 90C-40 52 -32 26 -18 14C-26 4 -28 -8 -22 -18L-50 -10L-24 -30C-14 -44 -6 -42 -4 -44L-8 -60L4 -47L14 -58L12 -42C26 -34 28 -10 18 12C34 26 42 54 36 90Z" fill="${A}" stroke="${rim}" stroke-width="2.5" stroke-linejoin="round"/>`
+const pig=`<path d="M-86 90C-92 34 -66 2 -48 -4L-52 -36L-26 -16Q0 -22 26 -16L52 -36L48 -4C66 2 92 34 86 90Z" fill="${A}" stroke="${rim}" stroke-width="2.5"/>`
+const crowd=phone?[[cat,90,1],[bird,190,1],[mon,300,1],[bird,392,.9],[pig,530,1],[cat,690,.9]]:[[cat,180,1.15],[bird,292,1.05],[bird,372,.95],[mon,490,1.15],[pig,670,1.1],[bird,812,1],[mon,922,1.05],[cat,1040,1.1],[bird,1140,1],[pig,1290,1.05],[bird,1424,.95]]
+for(const[a,x,s]of crowd)add(g(x,(phone?1075:838)+rnd()*10,s,0,a))
+// ---- the count, kept in the dark margins ----
+const lab=(x,y,t,s,a='start',c=CREAM,w=600)=>add(`<text x="${x}" y="${y}" font-size="${s}" text-anchor="${a}" font-weight="${w}" fill="${c}">${t}</text>`)
+if(phone){lab(32,64,'Night 12',34,'start',CREAM,700);lab(32,108,'The Moon in the Paddy',27,'start','#dcb48a');lab(748,64,'2,480',38,'end',CREAM,700);lab(748,108,'Chain of 2',27,'end',PINK,700)
+ add(`<rect y="1130" width="780" height="558" fill="#140b0b"/>`);[['qwertyuiop',0],['asdfghjkl',38],['zxcvbnm',114]].forEach(([r,o],j)=>[...r].forEach((k,i)=>{const x=14+o+i*76,y=1172+j*138,on=k==='t';add(`<rect x="${x}" y="${y}" width="68" height="122" rx="16" fill="${on?PINK:'#3a211c'}"/><text x="${x+34}" y="${y+76}" font-size="42" font-weight="650" text-anchor="middle" fill="${on?INK:CREAM}">${k}</text>`)}))}
+else{lab(40,40,'Night 12',24,'start',CREAM,700);lab(150,40,'The Moon in the Paddy',22,'start','#dcb48a');lab(1560,40,'2,480',26,'end',CREAM,700);lab(1460,40,'Chain of 2',22,'end',PINK,700)}
+const sy=phone?956:690;[0,1,2].forEach(i=>add(g(phone?205+i*52:290+i*62,sy,phone?.85:1,0,i<2?sack(0,0):`<g opacity=".28">${sack(0,0)}</g>`)))
+document.body.insertAdjacentHTML('beforeend',`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${P.join('')}</svg>`)
+</script>

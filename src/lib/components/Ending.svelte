@@ -1,0 +1,108 @@
+<script lang="ts">
+	import { focused } from '#lib/focus.js';
+	import { CHARMS } from '#lib/game/rules.js';
+	import { session, type Ending } from '#lib/session.svelte.js';
+	import Panel from './Panel.svelte';
+	import Picture from './Picture.svelte';
+
+	const { ending }: { ending: Ending } = $props();
+	let copied = $state('Copy result');
+
+	const count = (value: number) => value.toLocaleString('en-US');
+	const comparison = $derived.by(() => {
+		if (ending.score <= ending.before) return `Your best is ${count(ending.before)}.`;
+		return ending.before
+			? `Your best yet. It was ${count(ending.before)}.`
+			: 'Your first score on this night.';
+	});
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(session.summary());
+			copied = 'Copied';
+		} catch {
+			copied = "Couldn't copy";
+		}
+	}
+</script>
+
+<Panel tone={ending.dawn ? 'lit' : 'dark'}>
+	<h2>{ending.dawn ? 'The story held until dawn' : 'The granary is empty'}</h2>
+	<p>
+		{ending.dawn
+			? ending.closing
+			: 'The story stopped before the night did. Everyone went home, some of them with rice.'}
+	</p>
+	<div class="total">{count(ending.score)}</div>
+	<p class="how">{comparison}</p>
+	<dl>
+		<dt>Longest chain</dt>
+		<dd>{ending.longest}</dd>
+		<dt>Listeners</dt>
+		<dd>{ending.listeners}</dd>
+		<dt>Sacks left</dt>
+		<dd>{ending.sacks}</dd>
+		<dt>Words a minute</dt>
+		<dd>{ending.words}</dd>
+		<dt>Accuracy</dt>
+		<dd>{Math.floor(ending.accuracy * 100)}%</dd>
+	</dl>
+	{#if ending.charms.length}
+		<ul>
+			{#each ending.charms as charm (charm)}
+				<li><Picture {charm} />{CHARMS[charm].name}</li>
+			{/each}
+		</ul>
+	{/if}
+	<div class="row">
+		<button type="button" class="plaque" onclick={() => session.begin()} {@attach focused}>
+			Tell it again
+		</button>
+		<button type="button" class="plaque quiet" onclick={copy}>{copied}</button>
+		<button type="button" class="plaque quiet" onclick={() => session.menu()}>Menu</button>
+	</div>
+</Panel>
+
+<style>
+	.total {
+		font-size: clamp(3rem, 12vw, 5rem);
+		font-weight: 800;
+		line-height: 1;
+		letter-spacing: -0.03em;
+		font-variant-numeric: tabular-nums;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(2, auto);
+		gap: 0.15rem 1.5rem;
+		font-weight: 600;
+	}
+	dt {
+		text-align: right;
+	}
+	dd {
+		text-align: left;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+	}
+	ul {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem 1.4rem;
+		font-weight: 650;
+	}
+	li {
+		display: grid;
+		justify-items: center;
+		gap: 0.3rem;
+		font-size: 0.9375rem;
+	}
+	li :global(canvas) {
+		width: 4rem;
+		height: 4rem;
+		border-radius: 50%;
+	}
+</style>

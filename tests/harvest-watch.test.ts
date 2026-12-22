@@ -1,0 +1,205 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Page } from '@playwright/test';
+import { makeNight, TALES } from '../src/lib/game/nights.ts';
+
+// Any error in the page fails the test that met it.
+const test = base.extend<{ quiet: void }>({
+	quiet: [
+		async ({ page }, use) => {
+			const errors: string[] = [];
+			page.on('pageerror', (error) => errors.push(String(error)));
+			page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+			await use();
+			expect(errors).toEqual([]);
+		},
+		{ auto: true }
+	]
+});
+
+const night = makeNight(1, TALES[0]);
+const panel = (page: Page) => page.locator('section.panel');
+const heading = (page: Page) => page.getByRole('heading', { name: 'Harvest Watch' });
+
+/** Opens the game with fixed words, once it listens. */
+async function open(page: Page, query = '?seed=1&night=1') {
+	await page.goto(`/${query}`);
+	await page.evaluate(() => document.fonts.ready);
+	await expect(page.locator('html')).toHaveJSProperty('nodeName', 'HTML');
+	// The canvas is given its size when the game starts.
+	await expect
+		.poll(() => page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => one.width))
+		.not.toBe(300);
+}
+
+/** Types on whichever keyboard this device plays with. */
+async function say(page: Page, word: string, phone: boolean) {
+	for (const letter of word)
+		if (phone) await page.getByRole('button', { name: letter, exact: true }).tap();
+		else await page.keyboard.press(letter);
+}
+const press = (page: Page, name: string, phone: boolean) => {
+	const button = page.getByRole('button', { name });
+	return phone ? button.tap() : button.click();
+};
+
+test('the title names the game, and no night', async ({ page }) => {
+	await open(page);
+	await expect(heading(page)).toBeVisible();
+	await expect(page.getByText('New here?')).toBeVisible();
+	await expect(page.getByText(/Night \d/)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'records' })).toHaveCount(0);
+});
+
+test('the lesson teaches a chain, and leads back to the menu', async ({ page, isMobile }) => {
+	await open(page);
+	await press(page, 'learn', isMobile);
+	await expect(page.getByRole('status')).toContainText('Type reed');
+	await say(page, 'reed', isMobile);
+	await say(page, 'owl', isMobile);
+	await expect(page.getByRole('status')).toContainText('it ends the chain');
+	for (const word of ['duck', 'kite', 'eel']) await say(page, word, isMobile);
+	await expect(page.getByText('Chain of 4')).toBeVisible();
+	await press(page, 'Back to the menu', isMobile);
+	await expect(heading(page)).toBeVisible();
+	await expect(page.getByText('New here?')).toHaveCount(0);
+	await press(page, 'learn', isMobile);
+	await press(page, 'Skip', isMobile);
+	await expect(heading(page)).toBeVisible();
+});
+
+test('a word scores, and a pause stops everything', async ({ page, isMobile }) => {
+	await open(page);
+	await press(page, 'play', isMobile);
+	await expect(page.getByText('Night 1')).toBeVisible();
+	await expect(page.getByText(TALES[0].title)).toBeVisible();
+	const { word } = night.scenes[0][0];
+	const score = page.locator('.count b');
+	await page.waitForTimeout(3500);
+	await say(page, word, isMobile);
+	await expect(score).toHaveText(String(word.length * 10));
+	await press(page, 'Pause and menu', isMobile);
+	await expect(page.getByRole('heading', { name: 'The lamp is waiting' })).toBeVisible();
+	await press(page, 'Carry on', isMobile);
+	await expect(panel(page)).toHaveCount(0);
+	await press(page, 'Pause and menu', isMobile);
+	await press(page, 'Leave for the menu', isMobile);
+	await expect(heading(page)).toBeVisible();
+	await expect(page.getByText(/Night \d/)).toHaveCount(0);
+});
+
+test('menus and cards can be typed, and walked with the arrows', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Phones tap');
+	await open(page);
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('button', { name: 'learn' })).toBeFocused();
+	await page.keyboard.type('play');
+	await expect(page.getByText('Night 1')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('heading', { name: 'The lamp is waiting' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(panel(page)).toHaveCount(0);
+
+	await open(page, '?seed=1&auto=60&from=99999&charm');
+	await expect(page.locator('.offer')).toHaveCount(3);
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.type(night.offers[1]);
+	await expect(panel(page)).toHaveCount(0);
+	await expect(page.getByText('Night')).toBeVisible();
+});
+
+test('a card can be tapped', async ({ page, isMobile }) => {
+	await open(page, `?seed=1&auto=40&from=99999&charm${isMobile ? '&touch' : ''}`);
+	const card = page.locator('.offer').nth(2);
+	await (isMobile ? card.tap() : card.click());
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('a finished run is kept, and shown in the records', async ({ page, isMobile }) => {
+	await open(page, '?seed=1&night=1&auto=60&from=99999');
+	await expect(page.getByText('Longest chain')).toBeVisible();
+	await expect(panel(page).getByRole('listitem')).toHaveCount(3);
+	const score = await page.locator('.total').textContent();
+	await press(page, 'Menu', isMobile);
+	await expect(heading(page)).toBeVisible();
+	await press(page, 'records', isMobile);
+	await expect(page.getByRole('cell', { name: score! })).toBeVisible();
+});
+
+test('every run draws other words', async ({ page }) => {
+	const seeds = [];
+	for (let run = 0; run < 2; run++) {
+		await open(page, '?auto=60&from=99999');
+		await expect(page.getByText('Longest chain')).toBeVisible();
+		seeds.push(await page.evaluate(() => JSON.parse(localStorage.runs).at(-1).seed));
+	}
+	expect(seeds[0]).not.toBe(seeds[1]);
+});
+
+test('the stage survives having no size', async ({ page }) => {
+	await open(page);
+	const stage = page.locator('canvas[data-stage]');
+	for (const style of ['width:0', 'height:0', 'display:none', '']) {
+		// Through the object model: the policy blocks inline styles written as attributes.
+		await stage.evaluate((canvas: HTMLElement, text) => (canvas.style.cssText = text), style);
+		await page.waitForTimeout(100);
+	}
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect
+		.poll(() =>
+			stage.evaluate((canvas: HTMLCanvasElement) => {
+				const middle = canvas
+					.getContext('2d')!
+					.getImageData(canvas.width / 2, canvas.height / 4, 1, 1);
+				return middle.data[0];
+			})
+		)
+		.toBeGreaterThan(200);
+});
+
+test('nothing spills out of the page at any size', async ({ page }) => {
+	await open(page);
+	for (const [width, height] of [
+		[360, 640],
+		[390, 844],
+		[844, 390],
+		[820, 1180],
+		[1440, 810]
+	]) {
+		await page.setViewportSize({ width, height });
+		await page.waitForTimeout(100);
+		const spill = await panel(page).evaluate((one) => [
+			one.scrollHeight - one.clientHeight,
+			document.documentElement.scrollWidth - innerWidth
+		]);
+		expect(Math.max(...spill), `${width} by ${height}`).toBeLessThanOrEqual(1);
+	}
+});
+
+test('the switches are remembered', async ({ page, isMobile }) => {
+	await open(page);
+	await press(page, 'Music', isMobile);
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Music' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+	await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+for (const [name, query] of [
+	['title', ''],
+	['cards', '?seed=1&auto=60&from=99999&charm'],
+	['ending', '?seed=1&auto=60&from=99999'],
+	['lost ending', '?seed=1&auto=9&from=99999']
+])
+	test(`the ${name} screen meets level AA`, async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await open(page, query);
+		await page.waitForTimeout(300);
+		const { violations } = await new AxeBuilder({ page })
+			.withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+			.analyze();
+		expect(
+			violations.map((one) => `${one.id}: ${one.nodes.map((node) => node.target).join(', ')}`)
+		).toEqual([]);
+	});

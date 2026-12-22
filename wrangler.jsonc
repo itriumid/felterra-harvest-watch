@@ -1,0 +1,16 @@
+/**
+ * For Cloudflare Workers, where this will be served from. It has no address yet, so nothing deploys.
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "itrium-website-harvest-watch",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat"],
+	// The adapter sets the Worker's entry and where its files are, in the configuration it writes
+	// for the build.
+	"assets": { "binding": "ASSETS" },
+	"workers_dev": false,
+	// No logs of visitors' requests are kept.
+	"observability": { "enabled": false }
+}

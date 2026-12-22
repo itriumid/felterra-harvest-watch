@@ -1,0 +1,99 @@
+@import '@fontsource-variable/plus-jakarta-sans';
+
+:root {
+	--night: #140b0b;
+	--ink: #1d100e;
+	--cream: #fff3dc;
+	--lamp: #e8bf8e;
+	/* The lamp's own color: the chain, and whatever is chosen. */
+	--gold: #ffc04d;
+	--bark: #3a211c;
+}
+* {
+	box-sizing: border-box;
+	margin: 0;
+}
+html,
+body {
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+body {
+	background: var(--night);
+	color: var(--cream);
+	font:
+		500 1rem/1.5 'Plus Jakarta Sans Variable',
+		sans-serif;
+	-webkit-tap-highlight-color: transparent;
+}
+#page {
+	height: 100dvh;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr) auto;
+}
+::selection {
+	background: var(--gold);
+	color: var(--ink);
+}
+button {
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+	border: 0;
+	background: none;
+	touch-action: manipulation;
+}
+mark {
+	background: none;
+	color: var(--gold);
+}
+h2 {
+	font-size: clamp(1.75rem, 5vw, 2.75rem);
+	font-weight: 750;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+/* What's chosen turns gold, so it needs no outline; only the small controls keep a plain one.
+   A transparent outline still shows up in forced-colors modes. */
+:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 3px;
+}
+.plaque {
+	background: var(--ink);
+	color: var(--cream);
+	border-radius: 2rem;
+	padding: 0.8rem 1.75rem;
+	font-weight: 650;
+	font-size: 1.125rem;
+	transition:
+		background-color 0.2s,
+		scale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.plaque:is(:hover, :focus-visible) {
+	background: var(--gold);
+	color: var(--ink);
+	outline-color: transparent;
+}
+.plaque:active {
+	scale: 0.97;
+}
+.quiet:not(:hover, :focus-visible) {
+	background: none;
+	color: var(--ink);
+	box-shadow: inset 0 0 0 2px var(--ink);
+}
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+	.plaque {
+		transition: none;
+	}
+}

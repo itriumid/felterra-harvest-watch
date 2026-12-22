@@ -1,0 +1,462 @@
+// One visit to the game: which screen is up, the run being played, and the loop that moves it on.
+// The rules (`game/rules.ts`) stay plain. The run changes 60 times a second, so it isn't reactive;
+// what the page shows of it is copied out when something happens.
+
+import { read, write } from './store.ts';
+import { CHARMS, TICKS } from './game/rules.ts';
+import {
+	accuracy,
+	choose,
+	letGo,
+	newRun,
+	offered,
+	step,
+	type,
+	wordsAMinute
+} from './game/rules.ts';
+import type { Charm, Pace, Run } from './game/rules.ts';
+import { makeNight, TALES, type Night } from './game/nights.ts';
+import { makeStage, type Before, type Stage } from './game/stage.ts';
+import * as sound from './game/sound.ts';
+
+export type Screen = 'title' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
+
+/** A finished run, as this browser keeps it. */
+export interface Result {
+	night: number;
+	seed: number;
+	pace: Pace;
+	score: number;
+	longest: number;
+	dawn: boolean;
+	words: number;
+	charms: Charm[];
+}
+export interface Ending extends Result {
+	closing: string;
+	listeners: number;
+	sacks: number;
+	accuracy: number;
+	/** The best score on this night before this run. */
+	before: number;
+}
+
+const FIRST_NIGHT = Date.UTC(2026, 11, 22);
+/** The lesson: each step offers the word that carries the chain on, and one that doesn't. */
+const LESSON = [
+	{ words: ['reed'], right: 'reed' },
+	{ words: ['owl', 'duck'], right: 'duck' },
+	{ words: ['kite', 'moss'], right: 'kite' },
+	{ words: ['rain', 'eel'], right: 'eel' }
+];
+export const LESSON_STEPS = LESSON.length;
+
+class Session {
+	screen = $state<Screen>('title');
+	pace = $state<Pace>('keyboard');
+	/** Which evening it is, and so which tale. */
+	number = $state(1);
+	tale = $state('');
+	score = $state(0);
+	links = $state(0);
+	/** The run has ended, though its last moment may still be on stage. */
+	over = $state(false);
+	offers = $state.raw<Charm[]>([]);
+	/** The card that was just picked, while its picture gets ready to fly. */
+	taken = $state<Charm | null>(null);
+	ending = $state.raw<Ending | null>(null);
+	lessonStep = $state(0);
+	/** The last word in the lesson ended the chain. */
+	lessonMissed = $state(false);
+	/** Letters typed toward a word on a menu or a card. */
+	spelled = $state('');
+	learned = $state(false);
+	best = $state(0);
+	results = $state.raw<Result[]>([]);
+	soundOn = $state(true);
+	musicOn = $state(true);
+
+	/** The words that can be typed to choose something on this screen. */
+	words = $derived.by<string[]>(() => {
+		if (this.screen === 'charm') return this.offers;
+		if (this.screen !== 'title') return [];
+		return this.results.length ? ['play', 'learn', 'records'] : ['play', 'learn'];
+	});
+	/** The night and its tale are only named while one is being told. */
+	telling = $derived(['play', 'paused', 'charm', 'ending'].includes(this.screen));
+	keysShown = $derived(this.pace === 'touch' && ['play', 'paused', 'lesson'].includes(this.screen));
+
+	#flags = new URLSearchParams();
+	#night: Night = makeNight(1);
+	#run: Run | null = null;
+	#stage: Stage | null = null;
+	#spare = 0; // time not yet turned into ticks
+	#typist: ((run: Run) => void) | null = null;
+	#calm: MediaQueryList | null = null;
+
+	/** Opens the game on this canvas. Returns what closes it again. */
+	start(canvas: HTMLCanvasElement) {
+		this.#flags = new URLSearchParams(location.search);
+		this.#calm = matchMedia('(prefers-reduced-motion: reduce)');
+		const stage = (this.#stage = makeStage(canvas));
+		if (matchMedia('(pointer: coarse)').matches) this.pace = 'touch';
+		if (read('sound') === false) this.toggleSound(false);
+		if (read('music') === false) this.toggleMusic(false);
+		this.menu();
+
+		let last = performance.now();
+		let request = 0;
+		const frame = (now: number) => {
+			request = requestAnimationFrame(frame); // first, so one bad frame can't end the show
+			const elapsed = Math.min(0.1, (now - last) / 1000);
+			last = now;
+			this.#advance(elapsed);
+			stage.draw(this.#run, elapsed, {
+				shade: this.#shade(),
+				seen: this.screen === 'play' || this.screen === 'lesson'
+			});
+		};
+		// The stage measures words as it draws them, so it waits for the letters.
+		document.fonts.load('650 32px "Plus Jakarta Sans Variable"').then(() => {
+			request = requestAnimationFrame(frame);
+			if (this.#flags.has('auto')) this.#playItself();
+		});
+		return () => {
+			cancelAnimationFrame(request);
+			stage.close();
+			sound.music('quiet');
+		};
+	}
+
+	menu() {
+		const tonight = Math.floor((Date.now() - FIRST_NIGHT) / 86_400_000) + 1;
+		this.number = Number(this.#flags.get('night')) || Math.max(1, tonight);
+		this.#run = null;
+		this.#shuffle();
+		this.#stage?.reset();
+		this.learned = !!read('learned');
+		this.results = read<Result[]>('runs') ?? [];
+		this.best = this.#bestScore();
+		this.#show('title');
+		sound.music('hush', 0);
+	}
+
+	choosePace(pace: Pace) {
+		this.pace = pace;
+		this.best = this.#bestScore();
+	}
+
+	records() {
+		this.#show('records');
+	}
+
+	/** Starts a fresh telling of tonight's tale. */
+	begin() {
+		sound.wake();
+		this.#shuffle();
+		this.#run = newRun(this.#night, this.pace);
+		this.tale = this.#night.tale.title;
+		this.over = false;
+		this.#spare = 0;
+		this.#stage?.reset();
+		this.#tally();
+		this.#show('play');
+		sound.newSong();
+		sound.music('play', 0);
+	}
+
+	pause() {
+		if (this.screen !== 'play' || this.over || this.#typist) return;
+		this.#show('paused');
+		sound.music('quiet');
+	}
+
+	resume() {
+		this.#spare = 0;
+		this.#show('play');
+		sound.music('play', this.#run?.scene);
+	}
+
+	/** The button in the corner. */
+	leave() {
+		if (this.screen === 'lesson') this.endLesson();
+		else if (this.screen === 'charm') this.menu();
+		else if (this.screen === 'paused') this.resume();
+		else this.pause();
+	}
+
+	learn() {
+		sound.wake();
+		this.#run = newRun(this.#night, this.pace);
+		this.#stage?.reset();
+		this.#teach(0);
+		this.#show('lesson');
+		sound.newSong();
+		sound.music('play', 0);
+	}
+
+	endLesson() {
+		write('learned', true);
+		this.menu();
+	}
+
+	/** Sets the lesson's stage: the chain so far, and guests who stand still. */
+	#teach(index: number, missed = false) {
+		const run = this.#run;
+		if (!run) return;
+		const done = LESSON.slice(0, index).map((part) => part.right);
+		Object.assign(run, { chain: done, links: done.length, typed: '', sloppy: false });
+		run.guests = (LESSON[index]?.words ?? []).map((word, place) => ({
+			id: 900 + index * 10 + place,
+			kind: place ? 'monkey' : 'crow',
+			word,
+			lane: 0,
+			at: 330 + place * 270,
+			said: 0
+		}));
+		this.lessonStep = index;
+		this.lessonMissed = missed;
+		if (index === LESSON.length) write('learned', true);
+		this.#tally();
+	}
+
+	/** Chooses by its word, whether it was typed, tapped or clicked. */
+	pick(word: string) {
+		if (this.screen === 'charm') this.#take(word as Charm);
+		else if (word === 'play') this.begin();
+		else if (word === 'learn') this.learn();
+		else if (word === 'records') this.records();
+	}
+
+	/** One letter from a key or a thumb. It counts now, not at the next frame. */
+	letter(character: string) {
+		if (this.words.length) return this.#spell(character);
+		const run = this.#run;
+		if (!run || (this.screen !== 'play' && this.screen !== 'lesson')) return;
+		const before = this.#snapshot(run);
+		const word = run.typed + character;
+		const result = type(run, character);
+		if (result === 'hit') sound.letter();
+		this.#react(run, before);
+		if (result === 'word' && this.screen === 'lesson') {
+			const right = LESSON[this.lessonStep]?.right === word;
+			this.#teach(this.lessonStep + (right ? 1 : 0), !right);
+		}
+	}
+
+	letGo() {
+		if (this.#run && (this.screen === 'play' || this.screen === 'lesson')) letGo(this.#run);
+	}
+
+	/** Typing toward one of the words on a screen; a finished word chooses it. */
+	#spell(letter: string) {
+		const starts = (text: string) => this.words.some((word) => word.startsWith(text));
+		this.spelled = [this.spelled + letter, letter, ''].find(starts) ?? '';
+		if (this.words.includes(this.spelled)) this.pick(this.spelled);
+		else sound.letter();
+	}
+
+	/** The card that was picked lights up, and its picture flies off to stand by the granary. */
+	#take(charm: Charm) {
+		const run = this.#run;
+		if (this.taken || run?.phase !== 'charm' || !offered(run).includes(charm)) return;
+		this.taken = charm;
+		sound.gain();
+		setTimeout(
+			() => {
+				this.taken = null;
+				if (this.#run !== run) return;
+				const picture = document
+					.querySelector(`[data-picture="${charm}"]`)
+					?.getBoundingClientRect();
+				const cloth = document.querySelector('[data-stage]')?.getBoundingClientRect();
+				if (picture && cloth)
+					this.#stage?.gain(
+						charm,
+						picture.x + picture.width / 2 - cloth.x,
+						picture.y + picture.height / 2 - cloth.y
+					);
+				const before = this.#snapshot(run);
+				choose(run, charm);
+				this.#spare = 0;
+				this.#show('play');
+				this.#react(run, before);
+			},
+			this.#calm?.matches ? 0 : 420
+		);
+	}
+
+	#offer(run: Run) {
+		this.offers = offered(run);
+		this.#show('charm');
+		sound.music('hush');
+		if (this.#typist) setTimeout(() => this.#take(this.offers[0]), 1200);
+	}
+
+	#finish(run: Run) {
+		if (this.#run !== run) return;
+		const before = this.#bestScore();
+		if (run.score > before) write(`best:${this.number}:${run.pace}`, run.score);
+		const result: Result = {
+			night: this.number,
+			seed: run.night.seed,
+			pace: run.pace,
+			score: run.score,
+			longest: run.longest,
+			dawn: run.dawn,
+			words: Math.round(wordsAMinute(run)),
+			charms: run.charms
+		};
+		write('runs', [...(read<Result[]>('runs') ?? []), result].slice(-50));
+		this.ending = {
+			...result,
+			closing: run.night.tale.closing,
+			listeners: run.listeners.length,
+			sacks: run.sacks,
+			accuracy: accuracy(run),
+			before
+		};
+		this.#show('ending');
+	}
+
+	/** The result as text, to paste somewhere. */
+	summary() {
+		const { ending } = this;
+		if (!ending) return '';
+		return [
+			`Harvest Watch, night ${ending.night}`,
+			`${ending.dawn ? 'Dawn' : 'Empty granary'}, chain of ${ending.longest}, ${ending.listeners} listeners`,
+			...(ending.charms.length
+				? [`With ${ending.charms.map((id) => CHARMS[id].name).join(', ')}`]
+				: []),
+			ending.score.toLocaleString('en-US')
+		].join('\n');
+	}
+
+	toggleSound(on = !this.soundOn) {
+		this.soundOn = on;
+		sound.setOn(on);
+		write('sound', on);
+	}
+
+	toggleMusic(on = !this.musicOn) {
+		this.musicOn = on;
+		sound.setMusicOn(on);
+		write('music', on);
+	}
+
+	/** Browsers only allow sound after a key press or a tap. */
+	wake = () => sound.wake();
+
+	#show(screen: Screen) {
+		this.spelled = '';
+		this.screen = screen;
+	}
+
+	/** Other words, other guests, other charms: every run draws its own number. */
+	#shuffle() {
+		const seed = Number(this.#flags.get('seed')) || crypto.getRandomValues(new Uint32Array(1))[0];
+		this.#night = makeNight(seed, TALES[(this.number - 1) % TALES.length]);
+	}
+
+	#bestScore = () => read<number>(`best:${this.number}:${this.pace}`) ?? 0;
+
+	#tally() {
+		this.score = this.#run?.score ?? 0;
+		this.links = this.#run?.links ?? 0;
+	}
+
+	/** Who was where before something happened, so the stage can show them leaving. */
+	#snapshot = (run: Run): Before => ({
+		guests: new Map(run.guests.map((guest) => [guest.id, { ...guest }])),
+		chain: [...run.chain]
+	});
+
+	#advance(elapsed: number) {
+		const run = this.#run;
+		if (!run || this.screen !== 'play' || run.phase !== 'playing') return;
+		this.#spare += elapsed * TICKS;
+		while (this.#spare >= 1 && run.phase === 'playing') {
+			this.#spare--;
+			const before = this.#snapshot(run);
+			step(run);
+			if (run.phase === 'playing') this.#typist?.(run);
+			if (run.events.length) this.#react(run, before);
+		}
+	}
+
+	/** Shows and plays whatever just happened. */
+	#react(run: Run, before: Before) {
+		for (const event of run.events.splice(0)) {
+			this.#stage?.notice(run, event, before);
+			if (event.type === 'word') sound.word(event.links);
+			else if (event.type === 'echo') sound.word(3);
+			else if (event.type === 'miss') sound.miss();
+			else if (event.type === 'broke') sound.broke();
+			else if (event.type === 'stole') sound.stole();
+			else if (event.type === 'gong') sound.gong();
+			else if (event.type === 'charm') this.#offer(run);
+			else if (event.type === 'scene') {
+				sound.gong();
+				sound.music('play', event.scene);
+			} else if (event.type === 'lit') {
+				// These four are heard already: in the words, or as the gong itself.
+				if (!['gong', 'echo', 'greedy', 'saga'].includes(event.charm)) sound.charm();
+			} else if (event.type === 'dawn' || event.type === 'empty') {
+				this.over = true;
+				if (event.type === 'dawn') sound.dawn();
+				sound.music('quiet');
+				setTimeout(() => this.#finish(run), event.type === 'dawn' ? 1400 : 900);
+			}
+		}
+		this.#tally();
+	}
+
+	/** How far the night has gone, as the stage's sky. */
+	#shade() {
+		const [run, stage] = [this.#run, this.#stage];
+		if (!run || !stage) return 0;
+		return run.dawn ? stage.DAWN : (run.scene / (run.night.scenes.length - 1)) * (stage.DAWN - 1);
+	}
+
+	/**
+	 * For development: ?auto=60 plays by itself at 60 words a minute. &from=3000 skips ahead that many
+	 * ticks, &charm stops at the first cards, and &kit=gong,echo starts with those charms taken.
+	 */
+	async #playItself() {
+		const { makeTypist } = await import('./game/typists.ts');
+		const flags = this.#flags;
+		if (flags.has('touch')) this.pace = 'touch';
+		this.begin();
+		const run = this.#run;
+		if (!run) return;
+		const typist = makeTypist({
+			speed: Number(flags.get('auto')) || 60,
+			habit: 'chainer',
+			seed: 3
+		});
+		const kit = (flags.get('kit')?.split(',') ?? []).filter((id): id is Charm => id in CHARMS);
+		if (kit.length) {
+			run.charms = kit;
+			const rest = run.night.offers.filter((charm) => !kit.includes(charm));
+			run.night.offers = [...kit.flatMap((charm) => [charm, charm, charm]), ...rest, ...rest];
+			if (kit.includes('scarecrow')) run.scarecrows = 2;
+		}
+		while (run.tick < Number(flags.get('from')) && run.phase !== 'over') {
+			step(run);
+			if (run.phase === 'charm' && flags.has('charm')) break;
+			typist(run);
+		}
+		run.events.length = 0;
+		this.#stage?.fill(run.listeners, this.#shade());
+		this.#tally();
+		this.#typist = flags.has('charm') ? null : typist;
+		if (run.phase === 'charm') this.#offer(run);
+		if (run.phase === 'over') {
+			this.over = true;
+			this.#finish(run);
+		}
+	}
+}
+
+export const session = new Session();

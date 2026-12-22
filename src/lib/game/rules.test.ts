@@ -1,0 +1,318 @@
+import { test, assert } from 'vitest';
+import { makeNight, TALES } from './nights.ts';
+import { WORDS } from './words.ts';
+import {
+	newRun,
+	step,
+	type,
+	letGo,
+	choose,
+	offered,
+	links,
+	promised,
+	replay,
+	target,
+	FAR,
+	SACKS,
+	CHARMS,
+	CHARM_AFTER,
+	MOST,
+	type Charm,
+	type Run
+} from './rules.ts';
+import { play } from './typists.ts';
+
+const say = (run: Run, word: string) => [...word].map((letter) => type(run, letter)).at(-1);
+/** A run with these words on the screen, the first nearest. */
+function withWords(...words: string[]) {
+	const run = newRun(makeNight(1));
+	run.guests = words.map((word, index) => ({
+		id: index + 1,
+		kind: 'crow',
+		word,
+		lane: 0,
+		at: 500 + index * 50,
+		said: 0
+	}));
+	run.nextId = 50;
+	return run;
+}
+
+test('words are lowercase letters, and none is listed twice', () => {
+	const all = Object.values(WORDS).flat();
+	for (const word of all) assert.match(word, /^[a-z]{2,}$/, word);
+	assert.deepEqual(
+		all.filter((word, index) => all.indexOf(word) !== index),
+		[]
+	);
+	for (const tale of TALES) assert.match(tale.sentence, /^[a-z]{2,}( [a-z]{2,})*$/);
+});
+
+test('a night is the same for everyone, and another number is another night', () => {
+	assert.deepEqual(makeNight(39), makeNight(39));
+	assert.notDeepEqual(makeNight(39).scenes, makeNight(42).scenes);
+});
+
+test('no word repeats in a night, and no two in sight begin the same way whole', () => {
+	for (let seed = 0; seed < 200; seed++) {
+		const guests = makeNight(seed)
+			.scenes.flat()
+			.filter((guest) => !guest.sentence);
+		const words = guests.map((guest) => guest.word);
+		assert.ok(words.every(Boolean), `night ${seed} ran out of words`);
+		assert.equal(new Set(words).size, words.length);
+		words.forEach((word, index) => {
+			for (const other of words.slice(Math.max(0, index - 16), index))
+				assert.ok(!word.startsWith(other) && !other.startsWith(word), `${word} and ${other}`);
+		});
+	}
+});
+
+test("a word that starts with the last one's last letter carries the chain", () => {
+	const run = withWords('reed', 'duck', 'kite', 'owl');
+	say(run, 'reed');
+	assert.ok(
+		links(
+			run,
+			run.guests.find((guest) => guest.word === 'duck')!
+		)
+	);
+	say(run, 'duck');
+	say(run, 'kite');
+	assert.equal(run.links, 3);
+	assert.equal(run.score, 40 + 80 + 120);
+	say(run, 'owl');
+	assert.equal(run.links, 1);
+	assert.equal(run.longest, 3);
+});
+
+test('what a link promises is what it pays', () => {
+	for (const charms of [[], ['greedy'], ['saga'], ['greedy', 'saga']] as Charm[][]) {
+		const run = withWords('reed', 'duck', 'kite', 'evening', 'gate');
+		run.charms = charms;
+		for (const word of ['reed', 'duck', 'kite', 'evening', 'gate']) {
+			const guest = run.guests.find((one) => one.word === word)!;
+			const promise = links(run, guest) ? promised(run, guest) : null;
+			const before = run.score;
+			say(run, word);
+			if (promise) assert.equal(run.score - before, word.length * 10 * promise);
+		}
+	}
+});
+
+test('two words may share a first letter: the second letter tells them apart', () => {
+	const run = withWords('eel', 'echo');
+	type(run, 'e');
+	assert.equal(target(run)?.word, 'eel');
+	type(run, 'c');
+	assert.equal(target(run)?.word, 'echo');
+});
+
+test('a stumble halves the word and keeps the chain', () => {
+	const run = withWords('reed', 'duck');
+	say(run, 'reed');
+	type(run, 'd');
+	assert.equal(type(run, 'x'), 'miss');
+	say(run, 'uck');
+	assert.equal(run.links, 2);
+	assert.equal(run.score, 40 + 40);
+});
+
+test('letting go starts the word over', () => {
+	const run = withWords('reed');
+	type(run, 'r');
+	letGo(run);
+	assert.equal(run.typed, '');
+	assert.equal(say(run, 'reed'), 'word');
+});
+
+test('a guest who reaches the granary takes a sack, and the last sack ends the night', () => {
+	const run = withWords('reed');
+	run.guests[0].at = 0.1;
+	type(run, 'r');
+	step(run);
+	assert.equal(run.sacks, SACKS - 1);
+	assert.equal(run.typed, '');
+	run.sacks = 1;
+	run.guests = [{ id: 9, kind: 'crow', word: 'duck', lane: 0, at: 0.1, said: 0 }];
+	step(run);
+	assert.equal(run.phase, 'over');
+	assert.equal(run.dawn, false);
+});
+
+test("the finale's sentence is said word by word, and always carries on", () => {
+	const run = withWords('reed');
+	run.guests = [
+		{
+			id: 1,
+			kind: 'rhino',
+			word: 'nobody',
+			sentence: ['nobody', 'owns'],
+			lane: 0,
+			said: 0,
+			at: 500
+		}
+	];
+	say(run, 'nobody');
+	assert.equal(run.guests[0].word, 'owns');
+	assert.ok(run.guests[0].at > 500);
+	say(run, 'owns');
+	assert.equal(run.guests.length, 0);
+	assert.equal(run.links, 1, 'the whole sentence is one link');
+});
+
+test('each charm does what it says', () => {
+	assert.deepEqual([...makeNight(1).offers].sort(), Object.keys(CHARMS).sort());
+	let run = withWords('reed');
+	run.charms = ['scarecrow'];
+	run.scarecrows = 1;
+	run.guests[0].at = 0.1;
+	step(run);
+	assert.equal(run.sacks, SACKS);
+
+	run = withWords('reed', 'robin');
+	run.charms = ['echo'];
+	say(run, 'reed');
+	assert.equal(run.guests.length, 0);
+	assert.equal(run.listeners.length, 2);
+
+	run = withWords('reed', 'duck', 'owl', 'tin');
+	run.charms = ['knot'];
+	run.knot = true;
+	for (const word of ['reed', 'duck', 'owl']) say(run, word);
+	assert.equal(run.links, 3);
+	say(run, 'tin');
+	assert.equal(run.links, 1);
+
+	run = withWords('reed', 'duck', 'kite', 'eel', 'lamb');
+	run.charms = ['greedy'];
+	for (const word of ['reed', 'duck', 'kite', 'eel', 'lamb']) say(run, word);
+	assert.equal(run.score, 40 + 80 + 120 + 3 * 5 * 2 * 10 + 4 * 7 * 2 * 10);
+
+	run = withWords('reed', 'duck', 'owl');
+	run.charms = ['gong'];
+	run.links = 2;
+	run.chain = ['er'];
+	say(run, 'reed');
+	const before = run.guests[1].at;
+	say(run, 'duck');
+	assert.ok(run.guests[0].at > before);
+
+	run = withWords('harvest');
+	run.charms = ['saga'];
+	say(run, 'harvest');
+	assert.equal(run.links, 2);
+
+	run = withWords('reed');
+	run.charms = ['drum'];
+	type(run, 'r');
+	type(run, 'x');
+	say(run, 'eed');
+	assert.equal(run.score, 40);
+
+	run = withWords('reed', 'owl');
+	run.charms = ['lantern'];
+	run.guests[0].at = 200;
+	step(run);
+	const [slow, quick] = [200 - run.guests[0].at, 550 - run.guests[1].at];
+	assert.ok(Math.abs(slow * 2 - quick) < 1e-9);
+
+	run = withWords();
+	run.night.offers.unshift('cakes');
+	run.phase = 'charm';
+	run.sacks = 2;
+	choose(run, 'cakes');
+	assert.equal(run.sacks, 3);
+
+	run = withWords('reed', 'owl');
+	run.charms = ['kite'];
+	run.links = 7;
+	run.chain = ['er'];
+	say(run, 'owl');
+	assert.equal(run.links, 3);
+});
+
+test('charms are offered three at a time, and none is offered twice in a night', () => {
+	const run = newRun(makeNight(5));
+	const seen: Charm[] = [];
+	for (let pick = 0; pick < CHARM_AFTER.length; pick++) {
+		run.phase = 'charm';
+		assert.equal(offered(run).length, 3);
+		seen.push(...offered(run));
+		assert.equal(choose(run, 'nothing' as Charm), false);
+		assert.equal(choose(run, offered(run)[1]), true);
+	}
+	assert.equal(new Set(seen).size, seen.length);
+});
+
+test("a recorded run plays back to the same score, and a tampered one doesn't", () => {
+	for (const pace of ['keyboard', 'touch'] as const)
+		for (let seed = 1; seed <= 12; seed++) {
+			const night = makeNight(seed);
+			const run = play(night, {
+				speed: 25 + seed * 6,
+				habit: seed % 2 ? 'chainer' : 'nearest',
+				seed,
+				pace
+			});
+			const again = replay(night, pace, JSON.parse(JSON.stringify(run.log)));
+			assert.ok(again);
+			assert.equal(again.score, run.score);
+			assert.equal(again.tick, run.tick);
+			assert.deepEqual(again.listeners, run.listeners);
+			const cut = replay(
+				night,
+				pace,
+				run.log.filter((_, index) => index % 9)
+			);
+			assert.notEqual(cut?.score, run.score);
+		}
+});
+
+test('a thin crowd brings guests sooner, but not once someone has come some way in', () => {
+	const arrives = (at: number) => {
+		const run = withWords('reed');
+		Object.assign(run, { next: 1, wait: 200 });
+		run.guests[0].at = at;
+		let ticks = 0;
+		while (run.guests.length < 2) {
+			step(run);
+			ticks++;
+		}
+		return ticks;
+	};
+	assert.ok(arrives(900) < 30);
+	assert.ok(arrives(400) > 150);
+});
+
+test("a link makes everyone stop to listen, and a word that breaks the chain doesn't", () => {
+	const moves = (word: string) => {
+		const run = withWords('reed', word, 'tin');
+		say(run, 'reed');
+		say(run, word);
+		const before = run.guests[0].at;
+		step(run);
+		return run.guests[0].at !== before;
+	};
+	assert.equal(moves('duck'), false);
+	assert.equal(moves('owl'), true);
+});
+
+test('no chain pays more than its limit', () => {
+	const run = withWords('reed');
+	run.links = 30;
+	run.chain = ['er'];
+	say(run, 'reed');
+	assert.equal(run.score, 40 * MOST);
+	assert.ok(FAR > 0);
+});
+
+test('every letter that words often end in has plenty of words to carry on with', () => {
+	const all = Object.values(WORDS).flat();
+	const starts = (letter: string) => all.filter((word) => word[0] === letter).length;
+	const ends = Object.entries(Object.groupBy(all, (word) => word.slice(-1))).filter(
+		([, words]) => words!.length > all.length / 50
+	);
+	for (const [letter] of ends)
+		assert.ok(starts(letter) >= 15, `only ${starts(letter)} words start with ${letter}`);
+});

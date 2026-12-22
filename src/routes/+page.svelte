@@ -1,0 +1,96 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import Charms from '#lib/components/Charms.svelte';
+	import Ending from '#lib/components/Ending.svelte';
+	import Header from '#lib/components/Header.svelte';
+	import Keys from '#lib/components/Keys.svelte';
+	import Lesson from '#lib/components/Lesson.svelte';
+	import Paused from '#lib/components/Paused.svelte';
+	import Records from '#lib/components/Records.svelte';
+	import Title from '#lib/components/Title.svelte';
+	import { LESSON_STEPS, session } from '#lib/session.svelte.js';
+
+	let main: HTMLElement;
+
+	/** Moves between a panel's buttons with the arrow keys. */
+	function walk(by: 1 | -1) {
+		const buttons = [...main.querySelectorAll('button')];
+		const at = buttons.findIndex((button) => button === document.activeElement);
+		buttons[(at + (at < 0 && by < 0 ? 0 : by) + buttons.length) % buttons.length]?.focus();
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+		const { key, target } = event;
+		const { screen } = session;
+		const typing = screen === 'play' || screen === 'lesson';
+		if (key === 'Escape') {
+			if (screen === 'play' || screen === 'paused') session.leave();
+		} else if (typing && ['Backspace', ' ', 'Enter', 'Tab'].includes(key)) {
+			if (screen === 'lesson' && key !== 'Backspace') {
+				// The lesson has a button of its own to reach.
+				if (key === 'Enter' && session.lessonStep === LESSON_STEPS) {
+					event.preventDefault();
+					session.endLesson();
+				}
+				return;
+			}
+			event.preventDefault();
+			if (key === 'Backspace') session.letGo();
+		} else if (/^Arrow/.test(key)) {
+			if (typing || target instanceof HTMLInputElement) return;
+			event.preventDefault();
+			walk(key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1);
+		} else if (/^[a-z]$/i.test(key)) {
+			// Touch has its own pace and its own board, so a keyboard sits those runs out.
+			if (!typing || session.pace === 'keyboard') session.letter(key.toLowerCase());
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>Harvest Watch</title>
+	<meta
+		name="description"
+		content="A typing game. Tell the story word by word, and the hungry animals sit down to listen instead of taking the rice."
+	/>
+</svelte:head>
+<svelte:window {onkeydown} />
+<svelte:document onvisibilitychange={() => document.hidden && session.pause()} />
+
+<Header />
+<!-- Any press may be the first, and sound can only start with one. -->
+<main bind:this={main} onclickcapture={session.wake}>
+	<!-- Starting reads the game's state, which mustn't start it over whenever that changes. -->
+	<canvas data-stage {@attach (canvas) => untrack(() => session.start(canvas))}>
+		The shadow play: guests walk toward the granary, each carrying a word to type.
+	</canvas>
+	{#if session.screen === 'title'}
+		<Title />
+	{:else if session.screen === 'records'}
+		<Records />
+	{:else if session.screen === 'lesson'}
+		<Lesson />
+	{:else if session.screen === 'charm'}
+		<Charms />
+	{:else if session.screen === 'paused'}
+		<Paused />
+	{:else if session.screen === 'ending' && session.ending}
+		<Ending ending={session.ending} />
+	{/if}
+</main>
+{#if session.keysShown}<Keys />{/if}
+
+<style>
+	main {
+		position: relative;
+		min-height: 0;
+	}
+	canvas {
+		display: block;
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+</style>
