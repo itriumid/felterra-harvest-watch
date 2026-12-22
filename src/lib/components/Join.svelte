@@ -3,11 +3,13 @@
 	import { session } from '#lib/session.svelte.js';
 	import Panel from './Panel.svelte';
 
-	let name = $state('');
+	/** Whoever is signed in already is here for another name. */
+	const known = board.player;
+	let name = $state(known ?? '');
 
 	async function join(event: SubmitEvent) {
 		event.preventDefault();
-		if (await board.join(name)) session.joined();
+		if (await (known ? board.rename(name) : board.join(name))) session.joined();
 	}
 	async function enter() {
 		if (await board.enter()) session.joined();
@@ -15,7 +17,7 @@
 </script>
 
 <Panel>
-	<h2>Who told the story?</h2>
+	<h2>{known ? 'Change your name' : 'Who told the story?'}</h2>
 	<form onsubmit={join}>
 		<label for="name">Your name on the board</label>
 		<input
@@ -29,17 +31,26 @@
 			spellcheck="false"
 			aria-describedby="passkey problem"
 		/>
-		<button type="submit" class="plaque" disabled={board.busy}>Save with a passkey</button>
+		<button type="submit" class="plaque" disabled={board.busy}>
+			{known ? 'Save' : 'Save with a passkey'}
+		</button>
 	</form>
 	<p id="problem" role="alert">{board.problem}</p>
 	<p class="how" id="passkey">
-		A passkey is your fingerprint, your face or your screen lock. There's no email address to give
-		and no password to remember.
+		{#if known}
+			Your runs and your passkey stay yours. Your device may still list the passkey under the old
+			name, and anyone can take that name once you leave it.
+		{:else}
+			A passkey is your fingerprint, your face or your screen lock. There's no email address to give
+			and no password to remember.
+		{/if}
 	</p>
 	<div class="row">
-		<button type="button" class="plaque quiet" disabled={board.busy} onclick={enter}>
-			I have a passkey
-		</button>
+		{#if !known}
+			<button type="button" class="plaque quiet" disabled={board.busy} onclick={enter}>
+				I have a passkey
+			</button>
+		{/if}
 		<button type="button" class="plaque quiet" onclick={() => session.joined()}>Not now</button>
 	</div>
 </Panel>

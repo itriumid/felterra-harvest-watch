@@ -19,7 +19,10 @@ export type Standing =
 	| { is: 'failed'; problem: string };
 
 type Address =
-	`/api/${'join' | 'enter'}${'' | '/finish'}` | '/api/leave' | `/api/board${'' | `?pace=${Pace}`}`;
+	| `/api/${'join' | 'enter'}${'' | '/finish'}`
+	| '/api/leave'
+	| '/api/name'
+	| `/api/board${'' | `?pace=${Pace}`}`;
 
 async function ask<Answer>(address: Address, body?: unknown): Promise<Answer> {
 	let answer: Response;
@@ -94,11 +97,19 @@ class Board {
 		let next: Standing;
 		try {
 			const token = await prove(last.sitekey, 'save');
-			const saved = await ask<{ held: true } | { place: number; best: number }>('/api/board', {
-				ticket: last.ranked.ticket,
-				token
-			});
-			next = 'held' in saved ? { is: 'held' } : { is: 'shown', ...saved };
+			const saved = await ask<{ held: true } | { place: number; best: number; name: string }>(
+				'/api/board',
+				{
+					ticket: last.ranked.ticket,
+					token
+				}
+			);
+			if ('held' in saved) next = { is: 'held' };
+			else {
+				const { name, ...place } = saved;
+				this.player = name;
+				next = { is: 'shown', ...place };
+			}
 		} catch (problem) {
 			next = { is: 'failed', problem: (problem as Error).message };
 		}
@@ -126,6 +137,9 @@ class Board {
 			);
 			return ask('/api/enter/finish', await startAuthentication({ optionsJSON }));
 		});
+
+	/** Changes the name of whoever is signed in. True when it worked. */
+	rename = (name: string) => this.#sign(() => ask('/api/name', { name }));
 
 	async #sign(how: () => Promise<{ name: string }>) {
 		if (this.busy) return false;

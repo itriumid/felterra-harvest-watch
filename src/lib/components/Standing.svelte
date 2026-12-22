@@ -6,12 +6,17 @@
 	const { standing } = $derived(board);
 </script>
 
+{#snippet look()}
+	<button type="button" class="link" onclick={() => session.showBoard()}>See the board</button>
+{/snippet}
+
 {#if standing.is === 'checked'}
 	<button type="button" class="plaque" onclick={() => session.join()}>Put it on the board</button>
+	{@render look()}
 {:else if standing.is === 'shown'}
 	<p>
 		{board.player}, you're number <b class="number">{standing.place}</b> tonight.
-		<button type="button" class="link" onclick={() => session.showBoard()}>See the board</button>
+		{@render look()}
 	</p>
 {:else if standing.is === 'failed'}
 	<p>
@@ -35,6 +40,7 @@
 		{:else}
 			This one wasn't checked, so it only counts here.
 		{/if}
+		{#if standing.is === 'held' || standing.is === 'unchecked'}{@render look()}{/if}
 	</p>
 {/if}
 

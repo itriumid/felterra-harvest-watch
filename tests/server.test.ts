@@ -155,6 +155,12 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await page.goto('/harvest-watch');
 	await page.getByRole('button', { name: 'play' }).click();
 	await lose(page);
+	// Anyone can look at the board, and the run is still there afterward.
+	await page.getByRole('button', { name: 'See the board' }).click();
+	await expect(page.getByRole('heading', { name: "Tonight's best tellers" })).toBeVisible();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', { name: 'Back to your run' }).click();
+	await page.clock.runFor(3000);
 	await page.getByRole('button', { name: 'Put it on the board' }).click();
 	await page.getByLabel('Your name on the board').fill('admin');
 	await page.getByRole('button', { name: 'Save with a passkey' }).click();
@@ -169,8 +175,9 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	// The next runs go up by themselves, but only the best one stays.
 	player = name;
 	for (const shown of [good, good]) {
-		await page.getByRole('button', { name: 'Back to the menu' }).click();
-		await page.getByRole('button', { name: 'play' }).click();
+		await page.getByRole('button', { name: 'Back to your run' }).click();
+		await page.clock.runFor(3000);
+		await page.getByRole('button', { name: 'Tell it again' }).click();
 		await lose(page);
 		await page.clock.runFor(200);
 		await expect(page.getByText(`${name}, you're number`)).toBeVisible();
@@ -185,6 +192,25 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await page.getByRole('button', { name: 'I have a passkey' }).click();
 	await expect(row).toContainText(name);
 
+	// Another name, for the same player and the same run.
+	const other = name.replace('Crow', 'Heron');
+	const change = async (to: string) => {
+		await page.getByRole('button', { name: 'Change name' }).click();
+		await page.getByLabel('Your name on the board').fill(to);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+	};
+	await change(other);
+	await expect(row).toContainText(other);
+	await expect(row).toContainText(good.score.toLocaleString('en-US'));
+	await expect(page.getByRole('cell', { name })).toHaveCount(0);
+	await page.getByRole('button', { name: `Sign out ${other}` }).click();
+	// The old name is free. Whoever takes it can't take the new one too.
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByLabel('Your name on the board').fill(name);
+	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await change(other.toUpperCase());
+	await expect(page.getByRole('alert')).toHaveText('That name is taken.');
+
 	// Nobody else can take the name, or put anything up without signing in.
 	const stranger = await playwright.request.newContext({
 		baseURL,
@@ -196,4 +222,6 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	const { ticket } = await handOut(minutesAgo(20));
 	const saved = await stranger.post('/harvest-watch/api/board', { data: { ticket, token: 'x' } });
 	expect(saved.status()).toBe(401);
+	const renamed = await stranger.post('/harvest-watch/api/name', { data: { name: 'Nobody' } });
+	expect(renamed.status()).toBe(401);
 });

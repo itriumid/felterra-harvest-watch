@@ -43,10 +43,11 @@
 	{/if}
 	<p class="how">A new board opens at midnight UTC. Your best run of the night counts.</p>
 	<div class="row">
-		<button type="button" class="plaque" onclick={() => session.menu()} {@attach focused}>
-			Back to the menu
+		<button type="button" class="plaque" onclick={() => session.leaveBoard()} {@attach focused}>
+			{session.origin === 'ending' ? 'Back to your run' : 'Back to the menu'}
 		</button>
 		{#if board.player}
+			<button type="button" class="plaque quiet" onclick={() => session.join()}>Change name</button>
 			<button type="button" class="plaque quiet" onclick={() => board.leave()}>
 				Sign out {board.player}
 			</button>

@@ -95,6 +95,25 @@ export async function finishNew(answer: RegistrationResponseJSON, url: URL) {
 	return { player, name };
 }
 
+/** Changes a player's name. The old one is free for anyone from then on. */
+export async function rename(player: string, name: string) {
+	try {
+		const { meta } = await env.DATABASE.prepare(
+			'UPDATE players SET name = ?, likeness = ? WHERE id = ?'
+		)
+			.bind(name, likeness(name), player)
+			.run();
+		if (!meta.changes) error(401, 'Sign in first.');
+	} catch (problem) {
+		if (String(problem).includes('UNIQUE')) error(409, TAKEN);
+		throw problem;
+	}
+}
+
+/** What a player is called now. Their cookie may be from before they changed it. */
+export const nameOf = (player: string) =>
+	env.DATABASE.prepare('SELECT name FROM players WHERE id = ?').bind(player).first<string>('name');
+
 export async function askKnown(url: URL) {
 	const options = await generateAuthenticationOptions({
 		rpID: siteAt(url).passkeys,

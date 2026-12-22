@@ -268,6 +268,7 @@ for (const [name, query] of [
 	['title', ''],
 	['board', ''],
 	['join', ''],
+	['rename', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
 	['ending', '?seed=1&auto=60&from=99999'],
 	['lost ending', '?seed=1&auto=9&from=99999']
@@ -276,15 +277,22 @@ for (const [name, query] of [
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await page.route('**/api/board*', (route) => {
 			const row = { score: 1200, longest: 6, you: false };
-			const rows = ['Tompel', 'Siti'].map((name, index) => ({ ...row, name, place: index + 1 }));
-			return route.fulfill({ json: { night: 1, player: null, rows } });
+			const rows = ['Tompel', 'Siti'].map((who, index) => ({
+				...row,
+				name: who,
+				place: index + 1
+			}));
+			return route.fulfill({
+				json: { night: 1, player: name === 'rename' ? 'Tompel' : null, rows }
+			});
 		});
 		await open(page, query);
-		if (name === 'board' || name === 'join') {
+		if (['board', 'join', 'rename'].includes(name)) {
 			await page.getByRole('button', { name: 'board' }).click();
 			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
 		}
 		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
+		if (name === 'rename') await page.getByRole('button', { name: 'Change name' }).click();
 		await page.waitForTimeout(300);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

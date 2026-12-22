@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { nightAt } from '#lib/game/nights.js';
 import { readBoard, saveRun } from '#lib/server/board.js';
 import { isPace } from '#lib/server/check.js';
+import { nameOf } from '#lib/server/passkeys.js';
 import { person } from '#lib/server/person.js';
 import { notTooOften, readJson, signedIn, ticketKey } from '#lib/server/request.js';
 import { open } from '#lib/server/tickets.js';
@@ -14,11 +15,11 @@ export const GET: RequestHandler = async (event) => {
 	if (!isPace(pace)) error(400, 'There is a board for keyboard and one for touch.');
 	const you = await signedIn(event);
 	const night = nightAt(Date.now());
-	return json({
-		night,
-		player: you?.name ?? null,
-		rows: await readBoard(night, pace, you?.player ?? null)
-	});
+	const [player, rows] = await Promise.all([
+		you && nameOf(you.player),
+		readBoard(night, pace, you?.player ?? null)
+	]);
+	return json({ night, player, rows });
 };
 
 /** Puts a checked run on the board. Its ticket shows whose run it was. */

@@ -46,7 +46,7 @@ export async function readBoard(night: number, pace: Pace, player: string | null
 	return [...rows, { place: place!, ...row, you: true }];
 }
 
-export type Saved = { place: number; best: number } | 'held' | null;
+export type Saved = { place: number; best: number; name: string } | 'held' | null;
 
 /** Puts a checked run on the board, unless the player has done better that night. */
 export async function saveRun(id: string, player: string): Promise<Saved> {
@@ -75,5 +75,6 @@ export async function saveRun(id: string, player: string): Promise<Saved> {
 		]);
 	const best = await bestOf(player, night, pace);
 	if (!best) return 'held'; // a hidden player
-	return { place: (await placeOf(night, pace, best.score, best.finished_at))!, best: best.score };
+	const { name, score, finished_at } = best;
+	return { place: (await placeOf(night, pace, score, finished_at))!, best: score, name };
 }

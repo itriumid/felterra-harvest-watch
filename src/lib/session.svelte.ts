@@ -86,6 +86,8 @@ class Session {
 		if (this.screen !== 'title') return [];
 		return ['play', 'learn', 'board', ...(this.results.length ? ['records'] : [])];
 	});
+	/** Where the board leads back to. A run that just ended is still there after a look at it. */
+	origin = $state<'title' | 'ending'>('title');
 	/** The night and its tale are only named while one is being told. */
 	telling = $derived(['play', 'paused', 'charm', 'ending'].includes(this.screen));
 	keysShown = $derived(this.pace === 'touch' && ['play', 'paused', 'lesson'].includes(this.screen));
@@ -96,8 +98,8 @@ class Session {
 	/** The server's ticket for this run, if it handed it out. */
 	#ranked: online.Ranked | null = null;
 	#beginning = false;
-	/** Where the player was before being asked for a name. */
-	#before: Screen = 'title';
+	/** The name was asked for from the board, and not from the ending. */
+	#fromBoard = false;
 	#stage: Stage | null = null;
 	#spare = 0; // time not yet turned into ticks
 	#typist: ((run: Run) => void) | null = null;
@@ -344,24 +346,35 @@ class Session {
 		if (!this.#fixed()) online.prepare();
 	}
 
+	/** Anyone can look at the board, signed in or not. */
 	showBoard() {
+		if (this.screen === 'title' || this.screen === 'ending') this.origin = this.screen;
 		void board.read(this.pace);
 		this.#show('board');
 	}
 
-	/** Asks for a name and a passkey, then goes back to the ending or the board. */
+	leaveBoard() {
+		if (this.origin === 'ending') this.#show('ending');
+		else this.menu();
+	}
+
+	/** Asks for a name and a passkey, or for another name when signed in. */
 	join() {
 		board.problem = '';
-		this.#before = this.screen;
+		if (this.screen === 'ending') this.origin = 'ending';
+		this.#fromBoard = this.screen === 'board';
 		this.#show('join');
 	}
 
 	/** Leaves the name and passkey, whether it worked or not. */
 	joined() {
-		if (this.#before === 'ending') {
+		// Someone who has just signed in wants the run they came with on the board.
+		const unsaved = ['checked', 'failed'].includes(board.standing.is);
+		if (this.origin === 'ending' && board.player && unsaved) {
 			this.#show('ending');
-			if (board.player) void board.save();
-		} else this.showBoard();
+			void board.save();
+		} else if (this.#fromBoard) this.showBoard();
+		else this.#show('ending');
 	}
 
 	/** The result as text, to paste somewhere. */
