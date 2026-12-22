@@ -346,7 +346,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			context.textBaseline = 'middle';
 			const line = y + height * 0.52;
 			// Letters already typed go dim.
-			context.fillStyle = carries ? '#8a5a12' : '#8f7460';
+			context.fillStyle = carries ? '#754a0c' : '#7f654f';
 			context.fillText(typed, x + 18, line);
 			context.fillStyle = INK;
 			const typedWidth = wordWidth - context.measureText(guest.word.slice(typed.length)).width;
