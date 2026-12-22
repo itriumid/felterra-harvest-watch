@@ -22,7 +22,7 @@ const heading = (page: Page) => page.getByRole('heading', { name: 'Harvest Watch
 
 /** Opens the game with fixed words, once it listens. */
 async function open(page: Page, query = '?seed=1&night=1') {
-	await page.goto(`/${query}`);
+	await page.goto(`/harvest-watch${query}`);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page.locator('html')).toHaveJSProperty('nodeName', 'HTML');
 	// The canvas is given its size when the game starts.
@@ -133,7 +133,9 @@ test('every run draws other words', async ({ page }) => {
 	for (let run = 0; run < 2; run++) {
 		await open(page, '?auto=60&from=99999');
 		await expect(page.getByText('Longest chain')).toBeVisible();
-		seeds.push(await page.evaluate(() => JSON.parse(localStorage.runs).at(-1).seed));
+		seeds.push(
+			await page.evaluate(() => JSON.parse(localStorage['harvest-watch:runs']).at(-1).seed)
+		);
 	}
 	expect(seeds[0]).not.toBe(seeds[1]);
 });

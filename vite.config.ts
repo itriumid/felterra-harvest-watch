@@ -6,6 +6,8 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			adapter: adapter(),
+			// It will live at play.itrium.id/harvest-watch, beside later games.
+			paths: { base: '/harvest-watch' },
 			// The page is prerendered, so the policy goes out in its <meta> tag, with a hash for the one
 			// inline script SvelteKit starts it with. `frame-ancestors` can't go there; it's in `_headers`.
 			csp: {

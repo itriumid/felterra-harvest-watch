@@ -8,7 +8,7 @@ This is a local prototype. The idea is in [docs/concept.md](docs/concept.md), an
 
 Needs Node 24 or newer, and pnpm. Run `pnpm install` once, then:
 
-- `pnpm dev`, and open http://localhost:3939
+- `pnpm dev`, and open http://localhost:3939/harvest-watch
 - `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
 - `pnpm test` checks the rules, and `pnpm test:browser` plays the built game in Chrome, Safari's engine and two phones (`npx playwright install` gets the browsers)
 - `pnpm check` and `pnpm lint` check the types and the style
