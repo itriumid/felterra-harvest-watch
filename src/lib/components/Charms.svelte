@@ -86,8 +86,7 @@
 		padding: 0.8rem 0.6rem 0.9rem;
 	}
 	b {
-		font-size: 1.3rem;
-		line-height: 1.2;
+		font: 400 1.3rem/1.2 var(--carved);
 	}
 	.does {
 		color: #f0d9b8;

@@ -166,8 +166,11 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/plus-jakarta-sans':
-        specifier: ^5.3.0
+      '@fontsource-variable/atkinson-hyperlegible-next':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/skranji':
+        specifier: ^5.3.1
         version: 5.3.1
     devDependencies:
       '@axe-core/playwright':
@@ -553,8 +556,11 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@fontsource-variable/plus-jakarta-sans@5.3.1':
-    resolution: {integrity: sha512-gAU0yNCltN+rvUKNdc5KkVfI8fli4yNd9LFvxQd+EQ7qArbV9CmcfrrDQMZvKYQat6XDqpQSOVZr0OKOJopqEg==}
+  '@fontsource-variable/atkinson-hyperlegible-next@5.3.1':
+    resolution: {integrity: sha512-5WrRLGrLfPmNgLWayN2e5PF7VUk6UE9D1FhQ0QVWZJ4vvCyet5+4n0egqBYTtituEr6JGl/L3DUk2Rd11sl3uA==}
+
+  '@fontsource/skranji@5.3.1':
+    resolution: {integrity: sha512-PA2D/f4WG92eRMvgvGdLARXSGRb7sEQQzn1tsnqOfpMYnqVF/v7sZsc3frn4iEBgEkUx4RPI2M4Hj0bxugCmUg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2226,7 +2232,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@fontsource-variable/plus-jakarta-sans@5.3.1': {}
+  '@fontsource-variable/atkinson-hyperlegible-next@5.3.1': {}
+
+  '@fontsource/skranji@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

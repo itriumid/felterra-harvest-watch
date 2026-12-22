@@ -18,6 +18,9 @@ import { seeded, type Kind } from './nights.ts';
 
 const CREAM = '#fff3dc';
 const GOLD = '#ffc04d';
+/** The typeface for words, and the one for the title and the scores. As in `app.css`. */
+export const WORDS = '"Atkinson Hyperlegible Next Variable"';
+export const CARVED = 'Skranji';
 // The lamp's light through the night, from its middle out. The last is dawn.
 const SKIES = [
 	['#fff0c4', '#fcd88f', '#e99a4e', '#a44a35', '#5c2630'],
@@ -292,8 +295,8 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	}
 
 	function plaque(guest: Guest, place: Place, boxes: Box[], run: Run, aimed: boolean) {
-		const size = Math.max(view.tall ? 34 : 31, view.legible) * (guest.sentence ? 1.15 : 1);
-		context.font = `650 ${size}px "Plus Jakarta Sans Variable"`;
+		const size = Math.max(view.tall ? 40 : 39, view.legible) * (guest.sentence ? 1.15 : 1);
+		context.font = `600 ${size}px ${WORDS}`;
 		const typed = aimed ? run.typed : '';
 		const ahead = guest.sentence
 			? guest.sentence.slice(guest.said + 1, guest.said + (view.tall ? 2 : 4)).join(' ')
@@ -332,38 +335,30 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		lifts.set(guest.id, eased);
 		y = wanted + eased;
 		const paint = () => {
-			context.font = `650 ${size}px "Plus Jakarta Sans Variable"`;
-			context.fillStyle = '#1d100ef4';
+			context.font = `600 ${size}px ${WORDS}`;
+			// Light, so it stands clear of the dark puppets. Gold is only ever the chain: here, a word
+			// that would carry it on.
+			context.fillStyle = carries ? GOLD : CREAM;
 			context.beginPath();
 			context.roundRect(x, y, width, height, height / 2);
 			context.fill();
 			context.textAlign = 'left';
 			context.textBaseline = 'middle';
 			const line = y + height * 0.52;
-			// Letters already typed go dim. Gold is only ever the chain: here, the letter that links,
-			// lit the same way as the letter it answers at the end of the chain.
-			context.fillStyle = '#a07d68';
+			// Letters already typed go dim.
+			context.fillStyle = carries ? '#8a5a12' : '#8f7460';
 			context.fillText(typed, x + 18, line);
-			context.fillStyle = CREAM;
+			context.fillStyle = INK;
 			const typedWidth = wordWidth - context.measureText(guest.word.slice(typed.length)).width;
 			context.fillText(guest.word.slice(typed.length), x + 18 + typedWidth, line);
-			if (carries && !typed && !(guest.sentence && guest.said)) {
-				const first = context.measureText(guest.word[0]).width;
-				context.fillStyle = GOLD;
-				context.beginPath();
-				context.roundRect(x + 8, y + 5, first + 12, height - 10, 12);
-				context.fill();
-				context.fillStyle = INK;
-				context.fillText(guest.word[0], x + 18, line);
-			}
 			if (pays) {
-				context.fillStyle = GOLD;
-				context.font = `750 ${size * 0.8}px "Plus Jakarta Sans Variable"`;
+				context.fillStyle = '#6b3a08';
+				context.font = `650 ${size * 0.8}px ${WORDS}`;
 				context.fillText(pays, x + 18 + wordWidth + aheadWidth + size * 0.3, line);
-				context.font = `650 ${size}px "Plus Jakarta Sans Variable"`;
+				context.font = `600 ${size}px ${WORDS}`;
 			}
 			if (ahead) {
-				context.fillStyle = '#d8b898';
+				context.fillStyle = carries ? '#6b3a08' : '#8a5f45';
 				context.fillText(` ${ahead}`, x + 18 + wordWidth, line);
 			}
 		};
@@ -402,13 +397,13 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		context.strokeStyle = GOLD;
 		context.lineWidth = 5;
 		context.stroke(thread);
-		context.font = `750 ${Math.max(view.tall ? 25 : 22, view.legible * 0.75)}px "Plus Jakarta Sans Variable"`;
+		context.font = `600 ${Math.max(view.tall ? 25 : 22, view.legible * 0.75)}px ${WORDS}`;
 		context.textAlign = 'center';
 		context.textBaseline = 'alphabetic';
 		points.forEach(({ word, x, y }, index) => {
 			if (toward !== undefined && index === points.length - 1) {
 				// The last word holds the letter the next one must start with, so that letter is lit up.
-				context.font = `700 ${Math.max(view.tall ? 32 : 29, view.legible)}px "Plus Jakarta Sans Variable"`;
+				context.font = `600 ${Math.max(view.tall ? 32 : 29, view.legible)}px ${WORDS}`;
 				context.textAlign = 'left';
 				const [head, tail] = [word.slice(0, -1), word.slice(-1)];
 				const headWidth = context.measureText(head).width;
@@ -760,7 +755,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				if (one.is !== 'mark') continue;
 				const share = (clock - one.from) / one.lasts;
 				context.globalAlpha = 1 - share ** 2;
-				context.font = `800 ${(tall ? 36 : 32) * (one.small ? 0.8 : 1)}px "Plus Jakarta Sans Variable"`;
+				context.font = `${(tall ? 36 : 32) * (one.small ? 0.8 : 1)}px ${CARVED}`;
 				context.lineWidth = 7;
 				context.lineJoin = 'round';
 				context.strokeStyle = CREAM;

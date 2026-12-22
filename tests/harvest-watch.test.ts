@@ -46,6 +46,7 @@ test('the title names the game, and no night', async ({ page }) => {
 	await open(page);
 	await expect(heading(page)).toBeVisible();
 	await expect(page.getByText('New here?')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Itrium' })).toBeVisible();
 	await expect(page.getByText(/Night \d/)).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'records' })).toHaveCount(0);
 });

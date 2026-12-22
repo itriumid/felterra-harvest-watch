@@ -24,12 +24,16 @@
 		</button>
 	{/if}
 	<p class="night">
-		{#if session.telling}<b>Night {session.number}</b> <span>{session.tale}</span>{/if}
+		{#if session.telling}
+			<b>Night {session.number}</b> <span>{session.tale}</span>
+		{:else if session.screen === 'title'}
+			A game by <a href="https://itrium.id">Itrium</a>
+		{/if}
 	</p>
 	{#if session.telling || session.screen === 'lesson'}
 		<p class="count">
 			{#if session.links > 1}<span>Chain of {session.links}</span>{/if}
-			<b>{session.score.toLocaleString('en-US')}</b>
+			<b class="number">{session.score.toLocaleString('en-US')}</b>
 		</p>
 	{/if}
 	<div class="switches">
@@ -86,6 +90,14 @@
 		color: var(--lamp);
 		margin-left: 0.4rem;
 	}
+	a {
+		color: inherit;
+		font-weight: 650;
+		text-underline-offset: 0.2em;
+	}
+	a:focus-visible {
+		outline-offset: -2px;
+	}
 	.count {
 		font-variant-numeric: tabular-nums;
 	}
@@ -135,6 +147,16 @@
 			gap: 0.9rem;
 			padding-inline: 1rem;
 			min-height: 3.75rem;
+		}
+		/* The chain goes above the score, which leaves room for the night and its tale. */
+		.count {
+			display: grid;
+			justify-items: end;
+			line-height: 1.3;
+		}
+		.count span {
+			margin: 0;
+			font-size: 0.875rem;
 		}
 		.night b {
 			display: block;

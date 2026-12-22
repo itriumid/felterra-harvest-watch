@@ -1,4 +1,5 @@
-@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource/skranji/latin-400.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 
 :root {
 	--night: #140b0b;
@@ -8,6 +9,10 @@
 	/* The lamp's own color: the chain, and whatever is chosen. */
 	--gold: #ffc04d;
 	--bark: #3a211c;
+	/* Cut with a knife, like the puppets: names, headings and scores. Everything that's read or typed
+	   is in the body's typeface, made to keep letters apart. Its zeros have a slash, so numbers that
+	   matter are carved too. */
+	--carved: 'Skranji', serif;
 }
 * {
 	box-sizing: border-box;
@@ -23,7 +28,7 @@ body {
 	background: var(--night);
 	color: var(--cream);
 	font:
-		500 1rem/1.5 'Plus Jakarta Sans Variable',
+		500 1rem/1.5 'Atkinson Hyperlegible Next Variable',
 		sans-serif;
 	-webkit-tap-highlight-color: transparent;
 }
@@ -50,10 +55,7 @@ mark {
 	color: var(--gold);
 }
 h2 {
-	font-size: clamp(1.75rem, 5vw, 2.75rem);
-	font-weight: 750;
-	line-height: 1.1;
-	letter-spacing: -0.02em;
+	font: 400 clamp(1.6rem, 3.6vw, 2.2rem) / 1.15 var(--carved);
 	text-wrap: balance;
 }
 /* What's chosen turns gold, so it needs no outline; only the small controls keep a plain one.
@@ -61,6 +63,10 @@ h2 {
 :focus-visible {
 	outline: 2px solid currentColor;
 	outline-offset: 3px;
+}
+.number {
+	font-family: var(--carved);
+	font-weight: 400;
 }
 .plaque {
 	background: var(--ink);

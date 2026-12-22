@@ -105,6 +105,8 @@ play.itrium.id/harvest-watch, but isn't deployed yet.
   Renaming one loses people's scores.
 - **The game has its own colors,** in `src/app.css`, not Itrium's pink. Gold marks the chain and
   whatever is chosen; menu entries and cards fill with gold instead of showing an outline.
+- **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
+  Atkinson Hyperlegible Next for everything read or typed.
 - **The night and its tale are only named during a run,** never on the menu.
 - **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts` and
   `charms.ts` easy to replace whole.

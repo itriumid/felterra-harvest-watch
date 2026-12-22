@@ -16,7 +16,7 @@ import {
 } from './game/rules.ts';
 import type { Charm, Pace, Run } from './game/rules.ts';
 import { makeNight, TALES, type Night } from './game/nights.ts';
-import { makeStage, type Before, type Stage } from './game/stage.ts';
+import { CARVED, makeStage, WORDS, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
 
 export type Screen = 'title' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
@@ -117,7 +117,10 @@ class Session {
 			});
 		};
 		// The stage measures words as it draws them, so it waits for the letters.
-		document.fonts.load('650 32px "Plus Jakarta Sans Variable"').then(() => {
+		Promise.all([
+			document.fonts.load(`600 32px ${WORDS}`),
+			document.fonts.load(`32px ${CARVED}`)
+		]).then(() => {
 			request = requestAnimationFrame(frame);
 			if (this.#flags.has('auto')) this.#playItself();
 		});

@@ -17,9 +17,9 @@
 				<tr>
 					<!-- The prototype's practice runs had numbers from 1,000 up. -->
 					<td>{result.night >= 1000 ? 'Practice' : result.night}{result.dawn ? '' : ', lost'}</td>
-					<td>{result.score.toLocaleString('en-US')}</td>
-					<td>{result.longest}</td>
-					<td>{result.words}</td>
+					<td class="number">{result.score.toLocaleString('en-US')}</td>
+					<td class="number">{result.longest}</td>
+					<td class="number">{result.words}</td>
 				</tr>
 			{/each}
 		</tbody>

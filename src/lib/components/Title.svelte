@@ -24,7 +24,7 @@
 		{#if !session.learned}
 			New here? Start with <b>learn</b>.
 		{:else if session.best}
-			Your best tonight is <b>{session.best.toLocaleString('en-US')}</b>
+			Your best tonight is <b class="number">{session.best.toLocaleString('en-US')}</b>
 		{:else if session.pace === 'keyboard'}
 			Type a word to choose it
 		{:else}
@@ -51,10 +51,7 @@
 	h1 {
 		align-self: end;
 		white-space: nowrap;
-		font-size: clamp(3.25rem, min(9vw, 14vh), 7rem);
-		font-weight: 800;
-		line-height: 0.95;
-		letter-spacing: -0.03em;
+		font: 400 clamp(3.25rem, min(9vw, 14vh), 7rem) / 0.95 var(--carved);
 	}
 	nav {
 		display: grid;
@@ -69,14 +66,14 @@
 		border-radius: 3rem;
 		padding: 0.3rem 2rem 0.5rem;
 		font-size: 1.35rem;
-		font-weight: 650;
+		font-weight: 550;
 		line-height: 1.4;
 		transition:
 			background-color 0.2s,
 			scale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 	}
 	.main {
-		font-size: 1.75rem;
+		font-size: 1.55rem;
 		min-width: 14rem;
 	}
 	.entry:is(:hover, :focus-visible) {

@@ -36,6 +36,6 @@ Around it:
 
 ## License
 
-The code is free software under the [GNU General Public License, version 3](LICENSE). Plus Jakarta Sans, the typeface, is under the [SIL Open Font License](docs/style/jakarta-license.txt).
+The code is free software under the [GNU General Public License, version 3](LICENSE). The typefaces are under the SIL Open Font License: Skranji and Atkinson Hyperlegible Next in the game, and Plus Jakarta Sans in the [first drawings](docs/style/jakarta-license.txt).
 
 Made by [Itrium](https://itrium.id).
