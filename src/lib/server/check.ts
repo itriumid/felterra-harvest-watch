@@ -13,8 +13,8 @@ import {
 } from '../game/rules.ts';
 import type { Ticket } from './tickets.ts';
 
-/** A long, busy run is about 6 KB. */
-export const LARGEST = 64 * 1024;
+/** A run until dawn is about 10 KB. Half an hour of endless at full speed is about 130. */
+export const LARGEST = 256 * 1024;
 /** Long enough to pause for dinner. */
 const LASTS = 12 * 60 * 60 * 1000;
 /** Clocks and connections aren't exact. */
@@ -65,10 +65,14 @@ export const isPace = (pace: unknown): pace is Pace => pace === 'keyboard' || pa
 export const isRecording = (log: unknown): log is Entry[] =>
 	Array.isArray(log) && log.every(isEntry);
 
-export function check(ticket: Ticket, pace: Pace, log: Entry[], now: number): Run | Refusal {
+export function check(
+	ticket: Ticket,
+	{ pace, log, endless }: { pace: Pace; log: Entry[]; endless: boolean },
+	now: number
+): Run | Refusal {
 	if (ticket.rules !== RULES) return 'the rules have changed';
 	if (now - ticket.began > LASTS) return 'the ticket is too old';
-	const run = replay(makeNight(ticket.seed, taleOf(ticket.night)), pace, log);
+	const run = replay(makeNight(ticket.seed, taleOf(ticket.night)), pace, log, endless);
 	if (run?.phase !== 'over') return "the recording doesn't play";
 	if ((run.tick / TICKS) * 1000 > now - ticket.began + SLACK) return 'the run was faster than time';
 	return run;

@@ -20,6 +20,7 @@ import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
 import * as online from './online.ts';
 import { board } from './board.svelte.ts';
+import { outdated } from './told.ts';
 
 export type Screen =
 	'title' | 'board' | 'join' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
@@ -29,6 +30,8 @@ export interface Result {
 	night: number;
 	seed: number;
 	pace: Pace;
+	/** Missing on runs from before there was a choice. */
+	endless?: boolean;
 	score: number;
 	longest: number;
 	dawn: boolean;
@@ -39,8 +42,9 @@ export interface Ending extends Result {
 	closing: string;
 	listeners: number;
 	sacks: number;
+	scenes: number;
 	accuracy: number;
-	/** The best score on this night before this run. */
+	/** The best score before this run: on this night, or of every endless run. */
 	before: number;
 }
 
@@ -63,6 +67,8 @@ class Session {
 	tale = $state('');
 	score = $state(0);
 	links = $state(0);
+	scene = $state(0);
+	endless = $state(false);
 	/** The run has ended, though its last moment may still be on stage. */
 	over = $state(false);
 	offers = $state.raw<Charm[]>([]);
@@ -84,7 +90,7 @@ class Session {
 	words = $derived.by<string[]>(() => {
 		if (this.screen === 'charm') return this.offers;
 		if (this.screen !== 'title') return [];
-		return ['play', 'learn', 'board', ...(this.results.length ? ['records'] : [])];
+		return ['play', 'endless', 'learn', 'board', ...(this.results.length ? ['records'] : [])];
 	});
 	/** Where the board leads back to. A run that just ended is still there after a look at it. */
 	origin = $state<'title' | 'ending'>('title');
@@ -142,6 +148,9 @@ class Session {
 	}
 
 	menu() {
+		// A page that was just opened is as new as it gets. For a moment after an update the server may
+		// still hand out the old one, and it mustn't reload that over and over.
+		if (this.#shown) void this.#renew();
 		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
 		this.#run = null;
 		this.#shuffle();
@@ -154,6 +163,12 @@ class Session {
 		if (!this.#fixed()) online.prepare();
 	}
 
+	/** Reloads a page older than the game, while nothing is being played and nothing can be lost. */
+	async #renew() {
+		const shown = this.#shown + 1; // the menu, about to be shown
+		if ((await outdated()) && this.#shown === shown) location.reload();
+	}
+
 	choosePace(pace: Pace) {
 		this.pace = pace;
 		this.best = this.#bestScore();
@@ -163,8 +178,8 @@ class Session {
 		this.#show('records');
 	}
 
-	/** Starts a fresh telling of tonight's tale. */
-	async begin() {
+	/** Starts a fresh telling of tonight's tale: until dawn, or until the granary is empty. */
+	async begin(endless = false) {
 		if (this.#beginning) return;
 		this.#beginning = true;
 		sound.wake();
@@ -176,8 +191,9 @@ class Session {
 			this.number = this.#ranked.night;
 			this.best = this.#bestScore();
 		}
+		this.endless = endless;
 		this.#shuffle(this.#ranked?.seed);
-		this.#run = newRun(this.#night, this.pace);
+		this.#run = newRun(this.#night, this.pace, endless);
 		this.tale = this.#night.tale.title;
 		this.over = false;
 		this.#spare = 0;
@@ -247,6 +263,7 @@ class Session {
 	pick(word: string) {
 		if (this.screen === 'charm') this.#take(word as Charm);
 		else if (word === 'play') this.begin();
+		else if (word === 'endless') this.begin(true);
 		else if (word === 'learn') this.learn();
 		else if (word === 'board') this.showBoard();
 		else if (word === 'records') this.records();
@@ -319,15 +336,16 @@ class Session {
 
 	#finish(run: Run) {
 		if (this.#run !== run) return;
-		const before = this.#bestScore();
+		const before = this.#bestScore(run.endless);
 		// Anyone can send a link where the game plays itself. Such a run is shown, but it isn't the
 		// player's, so it's only kept while developing.
 		const kept = !this.#flags.has('auto') || location.hostname === 'localhost';
-		if (kept && run.score > before) write(`best:${this.number}:${run.pace}`, run.score);
+		if (kept && run.score > before) write(this.#bestKey(run.endless), run.score);
 		const result: Result = {
 			night: this.number,
 			seed: run.night.seed,
 			pace: run.pace,
+			endless: run.endless,
 			score: run.score,
 			longest: run.longest,
 			dawn: run.dawn,
@@ -340,6 +358,7 @@ class Session {
 			closing: run.night.tale.closing,
 			listeners: run.listeners.length,
 			sacks: run.sacks,
+			scenes: run.scene + 1,
 			accuracy: accuracy(run),
 			before
 		};
@@ -351,7 +370,10 @@ class Session {
 	/** Anyone can look at the board, signed in or not. */
 	showBoard() {
 		if (this.screen === 'title' || this.screen === 'ending') this.origin = this.screen;
-		void board.read(this.pace);
+		void board.read({
+			pace: this.pace,
+			endless: this.screen === 'ending' ? this.endless : board.endless
+		});
 		this.#show('board');
 	}
 
@@ -424,11 +446,14 @@ class Session {
 	/** Development flags choose the run themselves, so it isn't one of the server's. */
 	#fixed = () => ['seed', 'night', 'auto'].some((flag) => this.#flags.has(flag));
 
-	#bestScore = () => read<number>(`best:${this.number}:${this.pace}`) ?? 0;
+	/** Endless isn't about the night's tale, so its best is of any night. */
+	#bestKey = (endless: boolean) => `best:${endless ? 'endless' : this.number}:${this.pace}`;
+	#bestScore = (endless = false) => read<number>(this.#bestKey(endless)) ?? 0;
 
 	#tally() {
 		this.score = this.#run?.score ?? 0;
 		this.links = this.#run?.links ?? 0;
+		this.scene = this.#run?.scene ?? 0;
 	}
 
 	/** Who was where before something happened, so the stage can show them leaving. */
@@ -460,6 +485,7 @@ class Session {
 			else if (event.type === 'broke') sound.broke();
 			else if (event.type === 'stole') sound.stole();
 			else if (event.type === 'gong') sound.gong();
+			else if (event.type === 'swarm') sound.gong();
 			else if (event.type === 'charm') this.#offer(run);
 			else if (event.type === 'scene') {
 				sound.gong();
@@ -481,18 +507,19 @@ class Session {
 	#shade() {
 		const [run, stage] = [this.#run, this.#stage];
 		if (!run || !stage) return 0;
-		return run.dawn ? stage.DAWN : (run.scene / (run.night.scenes.length - 1)) * (stage.DAWN - 1);
+		if (run.dawn) return stage.DAWN;
+		return Math.min(1, run.scene / (run.night.scenes.length - 1)) * (stage.DAWN - 1);
 	}
 
 	/**
 	 * For development: ?auto=60 plays by itself at 60 words a minute. &from=3000 skips ahead that many
-	 * ticks, &charm stops at the first cards, and &kit=gong,echo starts with those charms taken.
+	 * ticks, &charm stops at the first cards, &endless plays without a dawn, and &kit=gong,echo starts with those charms taken.
 	 */
 	async #playItself() {
 		const { makeTypist } = await import('./game/typists.ts');
 		const flags = this.#flags;
 		if (flags.has('touch')) this.pace = 'touch';
-		await this.begin();
+		await this.begin(flags.has('endless'));
 		const run = this.#run;
 		if (!run) return;
 		const typist = makeTypist({

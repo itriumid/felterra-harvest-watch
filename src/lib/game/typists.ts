@@ -71,8 +71,11 @@ export function makeTypist({ speed, habit, typos = 0.04, loose = 0.2, seed = 1 }
 	};
 }
 
-export function play(night: Night, { pace = 'keyboard', ...player }: Player & { pace?: Pace }) {
-	const run = newRun(night, pace);
+export function play(
+	night: Night,
+	{ pace = 'keyboard', endless = false, ...player }: Player & { pace?: Pace; endless?: boolean }
+) {
+	const run = newRun(night, pace, endless);
 	const typist = makeTypist(player);
 	while (run.phase !== 'over') {
 		step(run);

@@ -77,11 +77,11 @@ export async function take(): Promise<Ranked | null> {
 }
 
 /** Has the server check a finished run. Answers whether it was. */
-export async function finish({ ticket }: Ranked, { pace, log }: Run) {
+export async function finish({ ticket }: Ranked, { pace, log, endless }: Run) {
 	for (const wait of [0, 1500, 5000]) {
 		await new Promise((go) => setTimeout(go, wait));
 		try {
-			return !!(await send('/api/results', { ticket, pace, log }));
+			return !!(await send('/api/results', { ticket, pace, log, endless }));
 		} catch {
 			// Tried again after a while.
 		}

@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { env } from 'cloudflare:workers';
 import { assert, beforeEach, test } from 'vitest';
-import { readBoard, saveRun } from './board.ts';
+import type { Pace } from '../game/rules.ts';
+import { readBoard, saveRun, type Span } from './board.ts';
 
 // The real tables, in the same kind of database Cloudflare runs.
 let database: DatabaseSync;
@@ -25,19 +26,31 @@ beforeEach(() => {
 
 let runs = 0;
 function tell(player: string, night: number, score: number, more: Record<string, unknown> = {}) {
-	const { state = 'shown', pace = 'keyboard', hidden = 0 } = more;
+	const { state = 'shown', pace = 'keyboard', hidden = 0, endless = 0, rules = 2 } = more;
 	database
 		.prepare('INSERT OR IGNORE INTO players VALUES (?, ?, ?, 0, ?)')
 		.run(player, player, player, hidden as number);
 	database
 		.prepare(
 			`INSERT INTO results (id, night, seed, pace, score, longest, listeners, dawn, state, began_at,
-			finished_at, recording, player) VALUES (?, ?, 1, ?, ?, 3, 1, 1, ?, 0, ?, '[]', ?)`
+			finished_at, recording, player, endless, rules) VALUES (?, ?, 1, ?, ?, 3, 1, 1, ?, 0, ?, '[]', ?, ?, ?)`
 		)
-		.run(`run ${++runs}`, night, pace as string, score, state as string, runs, player);
+		.run(
+			`run ${++runs}`,
+			night,
+			pace as string,
+			score,
+			state as string,
+			runs,
+			player,
+			endless as number,
+			rules as number
+		);
 }
-const places = async (...asked: Parameters<typeof readBoard>) =>
-	(await readBoard(...asked)).map((row) => `${row.place} ${row.name} ${row.score}`);
+const board = (span: Span, pace: Pace, player: string | null, endless = false) =>
+	readBoard({ span, pace, endless }, player);
+const places = async (...asked: Parameters<typeof board>) =>
+	(await board(...asked)).map((row) => `${row.place} ${row.name} ${row.score}`);
 
 test('a night shows its own runs, and all time shows the best of each player', async () => {
 	tell('Tompel', 1, 900);
@@ -57,13 +70,32 @@ test('a night shows its own runs, and all time shows the best of each player', a
 	assert.deepEqual(await places('ever', 'touch', null), ['1 Wira 9000']);
 });
 
+test('runs from before the pay changed are kept, and not shown', async () => {
+	tell('Tompel', 1, 28_565, { rules: 1 });
+	tell('Siti', 1, 900);
+	assert.deepEqual(await places(1, 'keyboard', null), ['1 Siti 900']);
+	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Siti 900']);
+});
+
+test('endless runs stand on boards of their own', async () => {
+	tell('Tompel', 1, 900);
+	tell('Tompel', 1, 5000, { endless: 1 });
+	tell('Siti', 2, 7000, { endless: 1 });
+	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Tompel 900']);
+	assert.deepEqual(await places(1, 'keyboard', null, true), ['1 Tompel 5000']);
+	assert.deepEqual(await places('ever', 'keyboard', null, true), ['1 Siti 7000', '2 Tompel 5000']);
+	const waits = database.prepare("UPDATE results SET state = 'held', player = NULL WHERE id = ?");
+	waits.run(`run ${runs}`);
+	assert.deepEqual(await saveRun(`run ${runs}`, 'Siti'), { place: 1, best: 7000, name: 'Siti' });
+});
+
 test('a player far down still finds their own row', async () => {
-	for (let index = 1; index <= 30; index++) tell(`Teller ${index}`, index % 3, 1000 - index);
-	const rows = await readBoard('ever', 'keyboard', 'Teller 27');
-	assert.lengthOf(rows, 21);
-	assert.include(rows[20], { place: 27, name: 'Teller 27', you: true });
-	assert.lengthOf(await readBoard('ever', 'keyboard', 'Teller 5'), 20);
-	assert.lengthOf(await readBoard('ever', 'keyboard', null), 20);
+	for (let index = 1; index <= 130; index++) tell(`Teller ${index}`, index % 3, 1000 - index);
+	const rows = await board('ever', 'keyboard', 'Teller 127');
+	assert.lengthOf(rows, 101);
+	assert.include(rows[100], { place: 127, name: 'Teller 127', you: true });
+	assert.lengthOf(await board('ever', 'keyboard', 'Teller 5'), 100);
+	assert.lengthOf(await board('ever', 'keyboard', null), 100);
 });
 
 test('a run belongs to whoever saves it first', async () => {

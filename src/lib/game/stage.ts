@@ -76,7 +76,15 @@ interface Point {
 /** Something passing: a guest leaving, a mark floating up, a wave, or a thread between two guests. */
 type Passing = { from: number; lasts: number } & (
 	| { is: 'guest'; guest: Guest; place: Place; to?: Point; sack?: boolean }
-	| { is: 'mark'; mark: string; x: number; y: number; small?: boolean }
+	| {
+			is: 'mark';
+			mark: string;
+			x: number;
+			y: number;
+			scale?: number;
+			gold?: boolean;
+			earned?: boolean;
+	  }
 	| { is: 'wave'; x: number; y: number }
 	| { is: 'thread'; x: number; y: number; to: Point }
 );
@@ -131,6 +139,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	const gained = new Map<Charm, Point & { from: number }>(); // when each charm was taken, and from where on the page
 	const flares = new Map<Charm, number>(); // when each charm last did something
 	const pushed = new Map<number, { by: number; from: number }>(); // guests still sliding back from a push
+	let missed: { letter: string; id: number | null; from: number } | null = null; // the last wrong letter, and the word it was meant for
 	const lifts = new Map<number, number>(); // how far each word is nudged up, so words never cover each other
 
 	function measure() {
@@ -300,6 +309,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		const size = Math.max(view.tall ? 40 : 39, view.legible) * (guest.sentence ? 1.15 : 1);
 		context.font = `600 ${size}px ${WORDS}`;
 		const typed = aimed ? run.typed : '';
+		const slip = missed?.id === guest.id ? clock - missed.from : 9;
 		const ahead = guest.sentence
 			? guest.sentence.slice(guest.said + 1, guest.said + (view.tall ? 2 : 4)).join(' ')
 			: '';
@@ -336,7 +346,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		const eased = lift + (y - wanted - lift) * 0.25;
 		lifts.set(guest.id, eased);
 		y = wanted + eased;
+		const shake = calm.matches ? 0 : Math.sin(slip * 60) * 9 * Math.max(0, 1 - slip / 0.3);
 		const paint = () => {
+			context.save();
+			context.translate(shake, 0);
 			context.font = `600 ${size}px ${WORDS}`;
 			// Light, so it stands clear of the dark puppets. Gold is only ever the chain: here, a word
 			// that would carry it on.
@@ -344,14 +357,25 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			context.beginPath();
 			context.roundRect(x, y, width, height, height / 2);
 			context.fill();
+			const typedWidth = wordWidth - context.measureText(guest.word.slice(typed.length)).width;
+			if (typed) {
+				// The word being typed wears a ring, and what's typed of it is dark, up to a bar where the
+				// next letter goes.
+				context.strokeStyle = INK;
+				context.lineWidth = 5;
+				context.stroke();
+				context.save();
+				context.clip();
+				context.fillStyle = INK;
+				context.fillRect(x, y, 18 + typedWidth + 3, height);
+				context.restore();
+			}
 			context.textAlign = 'left';
 			context.textBaseline = 'middle';
 			const line = y + height * 0.52;
-			// Letters already typed go dim.
-			context.fillStyle = carries ? '#754a0c' : '#7f654f';
+			context.fillStyle = carries ? GOLD : CREAM;
 			context.fillText(typed, x + 18, line);
 			context.fillStyle = INK;
-			const typedWidth = wordWidth - context.measureText(guest.word.slice(typed.length)).width;
 			context.fillText(guest.word.slice(typed.length), x + 18 + typedWidth, line);
 			if (pays) {
 				context.fillStyle = '#6b3a08';
@@ -363,6 +387,25 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				context.fillStyle = carries ? '#6b3a08' : '#8a5f45';
 				context.fillText(` ${ahead}`, x + 18 + wordWidth, line);
 			}
+			if (typed && slip < 1.6) {
+				// Which letter was wrong, and the way out when it's the wrong word.
+				context.textAlign = 'center';
+				context.font = `650 ${size * 0.72}px ${WORDS}`;
+				const says =
+					run.pace === 'keyboard'
+						? `not ${missed!.letter}  ·  Backspace lets go`
+						: `not ${missed!.letter}  ·  ⌫ lets go`;
+				const half = context.measureText(says).width / 2;
+				const middle = Math.min(view.width - half - 22, Math.max(half + 22, x + width / 2));
+				const low = y + height + size * 0.7;
+				context.fillStyle = INK;
+				context.beginPath();
+				context.roundRect(middle - half - 14, low - size * 0.52, half * 2 + 28, size, size / 2);
+				context.fill();
+				context.fillStyle = CREAM;
+				context.fillText(says, middle, low);
+			}
+			context.restore();
 		};
 		return { x: x + 4, y: y + height / 2, paint };
 	}
@@ -514,19 +557,77 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		});
 	}
 
+	/** The short texts that float up: what words earned, or everything else. */
+	function marks(earned: boolean) {
+		context.textAlign = 'center';
+		for (const one of going) {
+			if (one.is !== 'mark' || !!one.earned !== earned) continue;
+			const share = (clock - one.from) / one.lasts;
+			context.globalAlpha = 1 - share ** 2;
+			// It lands a little too large, then settles.
+			const pop = calm.matches ? 1 : 1 + 0.35 * Math.max(0, 1 - (clock - one.from) / 0.14);
+			context.font = `${(view.tall ? 36 : 32) * (one.scale ?? 1) * pop}px ${CARVED}`;
+			context.lineWidth = one.gold ? 9 : 7;
+			context.lineJoin = 'round';
+			context.strokeStyle = one.gold ? INK : CREAM;
+			context.fillStyle = one.gold ? GOLD : INK;
+			const half = context.measureText(one.mark).width / 2 + 12;
+			const x = Math.min(view.width - half, Math.max(half, one.x));
+			context.strokeText(one.mark, x, one.y - ease(share) * 60);
+			context.fillText(one.mark, x, one.y - ease(share) * 60);
+			context.globalAlpha = 1;
+		}
+	}
+
+	/** What a word earned, larger the more it was. */
+	const earned = (worth: number) => ({
+		mark: `+${worth.toLocaleString('en-US')}`,
+		scale: 1.15 + Math.min(1.25, worth / 800),
+		earned: true
+	});
+
 	/** What just happened, turned into something to see. */
 	function notice(run: Run, event: Happening, before: Before) {
 		const guest = 'id' in event ? before.guests.get(event.id) : undefined;
+		if (event.type === 'miss') {
+			missed = { letter: event.letter, id: target(run)?.id ?? null, from: clock };
+			// No word in sight starts with it.
+			if (missed.id === null) {
+				going = going.filter((one) => one.is !== 'mark' || !one.mark.startsWith('No word'));
+				going.push({
+					is: 'mark',
+					mark: `No word starts with ${event.letter}`,
+					scale: 0.8,
+					x: view.width / 2,
+					y: view.bottom - 90,
+					from: clock,
+					lasts: 1
+				});
+			}
+		}
+		if (event.type === 'swarm')
+			for (const [index, mark] of ['Here comes the flock!', 'They take no rice'].entries())
+				going.push({
+					is: 'mark',
+					mark,
+					scale: index ? 1 : 1.7,
+					x: view.width / 2,
+					y: view.top + view.span * 0.42 + index * 56,
+					from: clock,
+					lasts: 2.6
+				});
 		if (event.type === 'word' && guest) {
 			const place = placeOf(guest);
 			spoken = place;
+			missed = null;
 			going.push({
 				is: 'mark',
-				mark: `+${event.worth.toLocaleString('en-US')}`,
-				x: Math.min(view.width - 60, place.x),
+				...earned(event.worth),
+				gold: event.linked && event.links > 1,
+				x: place.x,
 				y: place.y - 40,
 				from: clock,
-				lasts: 0.9
+				lasts: 1.2
 			});
 		}
 		if (event.type === 'sat' && guest) {
@@ -572,7 +673,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				going.push({
 					is: 'mark',
 					mark: says,
-					small: true,
+					scale: 0.8,
 					x,
 					y: y - 62,
 					from: clock,
@@ -586,15 +687,26 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				}
 			}
 		}
-		if (event.type === 'echo' && guest && spoken)
+		if (event.type === 'echo' && guest && spoken) {
+			const place = placeOf(guest);
+			going.push({
+				is: 'mark',
+				...earned(event.worth),
+				gold: true,
+				x: place.x,
+				y: place.y - 40,
+				from: clock,
+				lasts: 1.2
+			});
 			going.push({
 				is: 'thread',
 				x: spoken.x,
 				y: spoken.y,
-				to: placeOf(guest),
+				to: place,
 				from: clock,
 				lasts: 0.7
 			});
+		}
 	}
 
 	function draw(
@@ -750,22 +862,12 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				else fallen = null;
 			}
 			garland(run.chain, 0, 1, toward);
+			// What was earned goes behind the words still to be typed.
+			marks(true);
 			// Farthest first, so the word being typed is always on top.
 			for (const one of plaques.reverse()) one.paint();
 			context.textAlign = 'center';
-			for (const one of going) {
-				if (one.is !== 'mark') continue;
-				const share = (clock - one.from) / one.lasts;
-				context.globalAlpha = 1 - share ** 2;
-				context.font = `${(tall ? 36 : 32) * (one.small ? 0.8 : 1)}px ${CARVED}`;
-				context.lineWidth = 7;
-				context.lineJoin = 'round';
-				context.strokeStyle = CREAM;
-				context.fillStyle = INK;
-				context.strokeText(one.mark, one.x, one.y - ease(share) * 60);
-				context.fillText(one.mark, one.x, one.y - ease(share) * 60);
-				context.globalAlpha = 1;
-			}
+			marks(false);
 		}
 		context.restore();
 
@@ -773,6 +875,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		const everyone: { kind: Listener; from: number }[] = run
 			? [{ kind: 'cat', from: -9 }, ...seats]
 			: [];
+		// Three rows are all there's room for. In a long night the newest take the oldest's seats.
 		const drawn = everyone.map((seat, index) => ({ ...seat, ...seatFor(index) }));
 		for (const seat of drawn.sort((first, second) => first.row - second.row)) {
 			const up = ease((clock - seat.from) / 0.7);
@@ -802,7 +905,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		reset() {
 			going = [];
 			seats = [];
-			fallen = spoken = null;
+			fallen = spoken = missed = null;
 			for (const memory of [lifts, gained, flares, pushed]) memory.clear();
 		},
 		close: () => observer.disconnect(),

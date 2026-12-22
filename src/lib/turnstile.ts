@@ -1,5 +1,7 @@
 // Cloudflare's bot check. It works unseen for nearly everyone, and shows a box to tick when it's unsure.
 
+import { Told } from './told.ts';
+
 interface Turnstile {
 	render(
 		place: HTMLElement,
@@ -33,7 +35,7 @@ function load() {
 		document.head.appendChild(script);
 	}).catch(() => {
 		loading = null; // so it can be tried again
-		throw new Error("The bot check didn't load. An ad blocker may be stopping it.");
+		throw new Told("The bot check didn't load. An ad blocker may be stopping it.");
 	});
 	return loading;
 }
@@ -49,7 +51,7 @@ export async function prove(action: 'join' | 'save', until?: AbortSignal): Promi
 	try {
 		return await new Promise((done, fail) => {
 			until?.addEventListener('abort', () => fail(until.reason), { once: true });
-			const failed = () => fail(new Error("The bot check didn't pass. Please try again."));
+			const failed = () => fail(new Told("The bot check didn't pass. Please try again."));
 			id = turnstile.render(place, {
 				sitekey: widget(),
 				action,

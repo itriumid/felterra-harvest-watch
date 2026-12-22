@@ -10,6 +10,10 @@
 		['tonight', 'Tonight'],
 		['ever', 'All time']
 	] as const;
+	const TELLINGS = [
+		['dawn', 'Until dawn'],
+		['endless', 'Endless']
+	] as const;
 	const ever = $derived(board.span === 'ever');
 </script>
 
@@ -17,12 +21,18 @@
 	<h2>{ever ? 'The best tellers of all time' : "Tonight's best tellers"}</h2>
 	<div class="choices">
 		<Switch
+			legend="Which telling"
+			choices={TELLINGS}
+			value={board.endless ? 'endless' : 'dawn'}
+			onchoose={(telling) => board.read({ endless: telling === 'endless' })}
+		/>
+		<Switch
 			legend="Which board"
 			choices={SPANS}
 			value={board.span}
-			onchoose={(span) => board.read(board.pace, span)}
+			onchoose={(span) => board.read({ span })}
 		/>
-		<Pace value={board.pace} onchoose={(pace) => board.read(pace)} />
+		<Pace value={board.pace} onchoose={(pace) => board.read({ pace })} />
 	</div>
 	{#if board.problem}
 		<p role="alert">{board.problem}</p>
@@ -40,12 +50,14 @@
 					<tr><th>Place</th><th>Name</th><th>Score</th><th>Chain</th></tr>
 				</thead>
 				<tbody>
-					{#each board.rows as row (row.place)}
+					{#each board.rows as row, index (row.place)}
+						{#if index && row.place > board.rows[index - 1].place + 1}
+							<tr class="gap" aria-hidden="true"><td colspan="4">⋮</td></tr>
+						{/if}
 						<tr class={{ you: row.you }}>
-							<td class="number">{row.place}</td>
+							<td class="number">{row.place.toLocaleString('en-US')}</td>
 							<td>
-								{row.name}{#if row.you}
-									(you){/if}
+								{row.name + (row.you ? ' (you)' : '')}
 							</td>
 							<td class="number">{row.score.toLocaleString('en-US')}</td>
 							<td class="number">{row.longest}</td>
@@ -119,6 +131,11 @@
 	}
 	tbody tr {
 		border-top: 1.5px solid #1d100e2e;
+	}
+	/* Everyone between the hundredth and the player. */
+	.gap td {
+		text-align: center;
+		line-height: 1;
 	}
 	.you {
 		background: var(--gold);

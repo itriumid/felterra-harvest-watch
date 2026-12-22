@@ -4,6 +4,7 @@
 import { resolve } from '$app/paths';
 import type { Pace, Run } from './game/rules.ts';
 import { finish, type Ranked } from './online.ts';
+import { outdated, Told, tell } from './told.ts';
 import { prove } from './turnstile.ts';
 
 export interface Row {
@@ -14,7 +15,7 @@ export interface Row {
 	you: boolean;
 }
 export type Standing =
-	| { is: 'checking' | 'unchecked' | 'checked' | 'saving' | 'held' }
+	| { is: 'checking' | 'unchecked' | 'outdated' | 'checked' | 'saving' | 'held' }
 	| { is: 'shown'; place: number; best: number; name: string }
 	| { is: 'failed'; problem: string };
 
@@ -25,10 +26,10 @@ type Address =
 	| `/api/${'join' | 'enter'}${'' | '/finish'}`
 	| '/api/leave'
 	| '/api/name'
-	| `/api/board${'' | `?pace=${Pace}&span=${Span}`}`;
+	| `/api/board${'' | `?pace=${Pace}&span=${Span}&endless=${boolean}`}`;
 
 /** The server's no, in words for the player. */
-class Refused extends Error {
+class Refused extends Told {
 	constructor(
 		readonly status: number,
 		message = 'Something went wrong. Please try again.'
@@ -50,7 +51,7 @@ async function ask<Answer>(address: Address, body?: unknown): Promise<Answer> {
 			signal: AbortSignal.timeout(20_000)
 		});
 	} catch {
-		throw new Error("The server can't be reached. Check your connection and try again.");
+		throw new Told("The server can't be reached. Check your connection and try again.");
 	}
 	if (answer.status === 204) return undefined as Answer;
 	const said = (await answer.json().catch(() => null)) as Answer & { message?: string };
@@ -62,6 +63,7 @@ class Board {
 	player = $state<string | null>(null);
 	pace = $state<Pace>('keyboard');
 	span = $state<Span>('tonight');
+	endless = $state(false);
 	/** The board's rows, or null while they're on their way. */
 	rows = $state.raw<Row[] | null>(null);
 	/** What went wrong on the board or while signing in, in words for the player. */
@@ -84,21 +86,22 @@ class Board {
 		this.#who++;
 	}
 
-	async read(pace = this.pace, span = this.span) {
+	async read({ pace = this.pace, span = this.span, endless = this.endless } = {}) {
 		const asked = ++this.#asked;
 		this.pace = pace;
 		this.span = span;
+		this.endless = endless;
 		this.rows = null;
 		this.problem = '';
 		try {
 			const board = await ask<{ player: string | null; rows: Row[] }>(
-				`/api/board?pace=${pace}&span=${span}`
+				`/api/board?pace=${pace}&span=${span}&endless=${endless}`
 			);
 			if (asked !== this.#asked) return;
 			this.#is(board.player);
 			this.rows = board.rows;
 		} catch (problem) {
-			if (asked === this.#asked) this.problem = (problem as Error).message;
+			if (asked === this.#asked) this.problem = tell(problem);
 		}
 	}
 
@@ -106,13 +109,21 @@ class Board {
 	async stand(ranked: Ranked | null, run: Run) {
 		this.#last = null;
 		this.standing = { is: ranked ? 'checking' : 'unchecked' };
-		if (!ranked) return;
+		if (!ranked) {
+			const mine = this.standing;
+			if ((await outdated()) && this.standing === mine) this.standing = { is: 'outdated' };
+			return;
+		}
 		// The run may have been handed out before its player signed in or out here.
 		if (!this.#who) this.player = ranked.player;
 		const mine = this.standing;
 		const checked = await finish(ranked, run);
 		if (this.standing !== mine) return; // another run has ended since
-		if (!checked) return void (this.standing = { is: 'unchecked' });
+		if (!checked) {
+			const old = await outdated();
+			if (this.standing === mine) this.standing = { is: old ? 'outdated' : 'unchecked' };
+			return;
+		}
 		this.#last = ranked;
 		this.standing = { is: 'checked' };
 		if (this.player) await this.save();
@@ -139,7 +150,7 @@ class Board {
 				next = { is: 'shown', ...saved };
 			}
 		} catch (problem) {
-			next = { is: 'failed', problem: (problem as Error).message };
+			next = { is: 'failed', problem: tell(problem) };
 			if (problem instanceof Refused && problem.status === 401) {
 				// Signed out in the meantime, maybe in another tab. The run is still there to save.
 				if (who === this.#who) this.#is(null);
@@ -214,15 +225,11 @@ class Board {
 			this.#is((await how()).name);
 			return true;
 		} catch (problem) {
-			const { name, message } = problem as Error;
-			if (name !== 'Error') console.warn(problem);
 			// The browser says the same whether it was closed, timed out, or there's no passkey.
 			this.problem =
-				name === 'NotAllowedError'
+				(problem as Error).name === 'NotAllowedError'
 					? 'No passkey was used. You can try again.'
-					: name === 'Error'
-						? message
-						: "This browser couldn't use a passkey.";
+					: tell(problem);
 			return false;
 		} finally {
 			this.busy = false;
@@ -235,7 +242,7 @@ class Board {
 			this.#is(null);
 			await this.read();
 		} catch (problem) {
-			this.problem = (problem as Error).message;
+			this.problem = tell(problem);
 		}
 	}
 }

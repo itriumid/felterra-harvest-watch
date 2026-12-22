@@ -61,7 +61,7 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 
 - `players`: number, name, when they joined, whether they're hidden
 - `passkeys`: public key, its player, when it was last used
-- `results`: night, the run's number, keyboard or touch, language, player, score, longest chain, listeners, state (held, shown or hidden)
+- `results`: night, the run's number, keyboard or touch, until dawn or endless, the rules' version, language, player, score, longest chain, listeners, state (held, shown or hidden)
 - `recordings`: the letters behind a result. Kept for each board's top hundred; the rest are deleted after 30 days.
 
 Names are checked against a list of blocked words, and can be reported.
@@ -74,7 +74,7 @@ It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000
 
 1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
 2. **Online without a board.** Done: the server hands out runs and checks them.
-3. **The board.** Built: passkeys, names, Turnstile, and four boards: tonight's and all time, for keyboard and for touch.
+3. **The board.** Built: passkeys, names, Turnstile, and eight boards: tonight's and all time, until dawn and endless, for keyboard and for touch.
 4. **Looking after it.** A page for held results, reports and removing players, instead of commands. Recovery codes, a weekly board, and deleting old recordings.
 5. **Indonesian.** Its own words, balance and board.
 

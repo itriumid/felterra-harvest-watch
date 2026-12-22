@@ -14,7 +14,7 @@ export const WORDS: Record<WordKind, string[]> = {
     cabin cake calf calm candy cane canoe cape carp cart carve cave chalk charm cheek chest chew chick chili chime clap claw clay cliff climb cloak cloth cloud clove coal coast coat cocoa coil comb cook coral cord cork corn cove crab crane creek crop crow crumb cup curl curry
     daisy dance dawn deep deer den dew dig dish dive dock dog door dough dove dragon draw dream drift drink drip drum dry duck dune dusk dust
     eager ear early earth east easy ebony echo edge eel egg eight elbow elder elm empty end enjoy enter ever exit extra eye
-    fable face fair fall fan farm fawn feast feet fern fetch field fig finch fire firm fish flame flap flax float flock flood flour flower flute foal fog foot fork fowl fox frog frost fruit full fur
+    fable face fair fall fan farm fawn feast feet fern fetch field fig finch fire firm fish flame flap float flock flood flour flower flute foal fog foot fork fowl frog frost fruit full fur
     gale game garlic gate gentle ghost giant gift girl glad glass gleam glide glow glue goat gold gong goose gourd grain grape grass gravy green grin grove grow guava guest guide gull
     hail hair hall hand happy hare harp hat hatch hawk hay hazel hearth heat hedge heel helm hen herb herd heron hill hive hoe home honey hoof hook hop horn horse house hug hum husk hut
     ice idea idle inch ink inn insect iris iron island itch ivory ivy
@@ -23,20 +23,20 @@ export const WORDS: Record<WordKind, string[]> = {
     ladle lake lamb lamp land lane large lark lash latch late laugh lawn lazy leaf leap leek leg lemon lend lick lid lift light lily lime linen lion lip little lizard load loaf log long loom loop lotus loud love low luck lunch
     magpie maize mane mango map maple march marsh mask mast mat meadow meal melon mend merry milk mill mint mist mole month moon moss moth mouse mouth mud mug mule music
     nail name nap narrow navy near neat neck nectar needle nephew nest net never new newt next nibble nice niece night nine noble nod noise noon north nose note nut nutmeg
-    oak oar oasis oat ocean odd offer often oil okra old olive one onion open orange order otter oval oven over owl own ox oyster
+    oak oar oasis oat ocean odd offer often oil okra old olive one onion open orange order otter oval oven over owl own oyster
     paddle page paint pair palm pan paper park paste patch path paw pea peach pear pearl peat pebble peel pen perch petal piano pie pig pillow pine pink pipe plank plant plate plow plum pocket pod pond pony porch port post pot pouch pour prawn proud puddle pulp pump pupil purse
     quack quail quaint queen quick quiet quill quilt quite quiver
     rabbit rack radish raft rain rake ram ranch raw reach ready reed reef rest ribbon rice rich ride ridge ring ripe rise river road roast robe robin rock roof room root rope rose round row rust
-    sack sage sail salad salt sand sap sash sauce scarf sea seal seed seven shade shark shawl sheep shelf shell shine ship shoe shore shrimp sieve silk silver sing six skin skip sky sleep sleet slope slow smoke snail snake snow soap soft soil song soup south spade spark spice spoon spring sprout square squid stairs star steam stem step stew stick stone stool storm story stove straw stream street string sugar sun swamp swan sweep sweet swim swing
+    sack sage sail salad salt sand sap sash sauce scarf sea seal seed seven shade shark shawl sheep shelf shell shine ship shoe shore shrimp sieve silk silver sing skin skip sky sleep sleet slope slow smoke snail snake snow soap soft soil song soup south spade spark spice spoon spring sprout square squid stairs star steam stem step stew stick stone stool storm story stove straw stream street string sugar sun swamp swan sweep sweet swim swing
     table tail tale tall tame tart taste tea teak ten tent thatch thorn thread three throat thumb tide tiger tile till tin tiny toad toast tofu tomato tooth torch towel town toy trail tray tree trek trout trunk tuna tune turnip turtle twig twin two
     ugly unable uncle under uneven unfold unit unlock until untie uphill upon upper urchin urge urn use useful usual
     valley valve vase vast veal veil velvet verse very vest view vine violet violin visit vivid voice vow
-    wade wagon wait wake walk wall walnut wand warm wash wasp water wave wax weave web weed week well west wet whale wheat wheel whisk white wide wild wind wine wing winter wise wish wood wool word world worm wrap wren wrist
+    wade wagon wait wake walk wall walnut wand warm wash wasp water wave weave web weed week well west wet whale wheat wheel whisk white wide wild wind wine wing winter wise wish wood wool word world worm wrap wren wrist
     yacht yak yam yard yarn yawn year yeast yell yellow yelp yes yet yield yogurt yolk young
     zebra zest zigzag zone zoom`),
 	monkey: list(`
     acrobat address advice afternoon airborne almanac although amazing ancestor anchovy anthill antique anybody apricot armchair armful arrival asleep attic avenue avocado
-    balcony balloon bamboo banana barefoot basket beehive beeswax beetle bellows blanket blossom blueberry bonfire bookshelf bouquet boulder bramble breakfast brother bucket buffalo bullfrog butter buttercup butterfly button
+    balcony balloon bamboo banana barefoot basket beehive beetle bellows blanket blossom blueberry bonfire bookshelf bouquet boulder bramble breakfast brother bucket buffalo bullfrog butter buttercup butterfly button
     cabbage calabash camphor canary candle canyon caramel caravan cardamom carpenter carpet carrot cascade cashew catfish cauldron ceiling chicken chimney cicada cinnamon citrus clearing coconut compass copper coriander cottage cotton courtyard cricket crocodile cucumber cupboard curtain cushion custard
     dancing daybreak daylight december delight dewdrop diamond dinner distant dolphin donkey doorbell doorstep doorway dragonfly drizzle drummer dugout dumpling durian dwelling
     eagle earthworm eastern eastward eggplant eggshell elephant eleven embrace ember emerald engine enormous envelope errand estuary eventide evergreen everyone example explore eyebrow eyelash
