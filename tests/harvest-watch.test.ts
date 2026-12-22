@@ -189,6 +189,17 @@ test('a finished run is kept, and shown in the records', async ({ page, isMobile
 	await expect(page.getByRole('cell', { name: score! })).toBeVisible();
 });
 
+test('a run that played itself is not kept, except while developing', async ({ page }) => {
+	// The same files from another address, the way players get them.
+	await page.route('https://play.test/**', async (route) => {
+		const url = route.request().url().replace('https://play.test', 'http://localhost:4173');
+		await route.fulfill({ response: await route.fetch({ url }) });
+	});
+	await page.goto('https://play.test/harvest-watch/?seed=1&night=1&auto=60&from=99999');
+	await expect(page.getByText('Longest chain')).toBeVisible();
+	expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
 test('every run draws other words', async ({ page }) => {
 	const seeds = [];
 	for (let run = 0; run < 2; run++) {

@@ -298,7 +298,10 @@ class Session {
 	#finish(run: Run) {
 		if (this.#run !== run) return;
 		const before = this.#bestScore();
-		if (run.score > before) write(`best:${this.number}:${run.pace}`, run.score);
+		// Anyone can send a link where the game plays itself. Such a run is shown, but it isn't the
+		// player's, so it's only kept while developing.
+		const kept = !this.#flags.has('auto') || location.hostname === 'localhost';
+		if (kept && run.score > before) write(`best:${this.number}:${run.pace}`, run.score);
 		const result: Result = {
 			night: this.number,
 			seed: run.night.seed,
@@ -309,7 +312,7 @@ class Session {
 			words: Math.round(wordsAMinute(run)),
 			charms: run.charms
 		};
-		write('runs', [...(read<Result[]>('runs') ?? []), result].slice(-50));
+		if (kept) write('runs', [...(read<Result[]>('runs') ?? []), result].slice(-50));
 		this.ending = {
 			...result,
 			closing: run.night.tale.closing,

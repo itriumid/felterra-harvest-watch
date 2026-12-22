@@ -116,7 +116,7 @@ it: `pnpm build && npx wrangler deploy` does.
 - **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts` and
   `charms.ts` easy to replace whole.
 - **Cloudflare must not add its analytics.** `_headers` sends `Cache-Control: … no-transform`;
-  `src/headers.test.ts` guards it.
+  `src/headers.test.ts` guards it. `src/hooks.server.ts` does the same for error pages.
 - **Inline styles and `data:` URLs are blocked** by the Content-Security-Policy in `vite.config.ts`.
   Keep `build.assetsInlineLimit: 0`.
 - **SvelteKit 3:** configuration is passed to `sveltekit()` in `vite.config.ts` (there's no
