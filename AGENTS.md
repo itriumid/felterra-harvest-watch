@@ -80,7 +80,7 @@ conventions above.
 
 ## This repository
 
-Harvest Watch, a browser typing game with word chains: tell the story word by word, and the hungry
+Felterra: Harvest Watch, a browser typing game with word chains: tell the story word by word, and the hungry
 animals sit down to listen instead of taking the rice. SvelteKit 3 with TypeScript and plain CSS,
 prerendered, served from Cloudflare Workers at play.itrium.id/harvest-watch. Merging doesn't deploy
 it: `pnpm build && npx wrangler deploy` does.
