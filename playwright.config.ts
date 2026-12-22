@@ -4,9 +4,12 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
 	testDir: 'tests',
 	fullyParallel: true,
-	workers: 3,
+	// Continuous Integration has no graphics card, so every page draws on the processor. One at a time
+	// there, with longer to finish, or they starve each other.
+	workers: process.env.CI ? 1 : 3,
+	timeout: process.env.CI ? 60_000 : 30_000,
 	forbidOnly: !!process.env.CI,
-	reporter: process.env.CI ? 'github' : 'list',
+	reporter: process.env.CI ? [['github'], ['list']] : 'list',
 	use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
 	projects: [
 		{ name: 'chrome', use: { ...devices['Desktop Chrome'] } },
