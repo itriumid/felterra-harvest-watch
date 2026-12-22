@@ -2,14 +2,13 @@ import { env } from 'cloudflare:workers';
 import { error, json } from '@sveltejs/kit';
 import { check, isPace, isRecording, LARGEST, strange } from '#lib/server/check.js';
 import { notTooOften, readJson, ticketKey } from '#lib/server/request.js';
-import { siteAt } from '#lib/server/site.js';
 import { open } from '#lib/server/tickets.js';
 import type { RequestHandler } from './$types';
 
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Checks a finished run by playing its recording again, and holds the result for a day. */
-export const POST: RequestHandler = async ({ request, url, getClientAddress }) => {
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	const key = ticketKey();
 	await notTooOften('finish', getClientAddress());
 	const { ticket: signed, pace, log } = await readJson(request, LARGEST);
@@ -49,5 +48,5 @@ export const POST: RequestHandler = async ({ request, url, getClientAddress }) =
 			),
 		database.prepare('SELECT score FROM results WHERE id = ?').bind(ticket.id)
 	]);
-	return json({ score: stored.results[0].score, sitekey: siteAt(url).sitekey });
+	return json({ score: stored.results[0].score });
 };

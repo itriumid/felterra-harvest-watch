@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { board } from '#lib/board.svelte.js';
 	import { session } from '#lib/session.svelte.js';
 	import Panel from './Panel.svelte';
@@ -6,6 +7,9 @@
 	/** Whoever is signed in already is here for another name. */
 	const known = board.player;
 	let name = $state(known ?? '');
+
+	// Changing a name needs no bot check: whoever does it has passed one.
+	onMount(() => (known ? undefined : board.expect()));
 
 	async function join(event: SubmitEvent) {
 		event.preventDefault();

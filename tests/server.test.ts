@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passBotCheck } from './bot-check.ts';
 import { readFileSync } from 'node:fs';
 import { makeNight, nightAt, taleOf } from '../src/lib/game/nights.ts';
 import { RULES } from '../src/lib/game/rules.ts';
@@ -121,16 +122,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 			automaticPresenceSimulation: true
 		}
 	});
-	// Turnstile's page part, saying what its test key says. The server still asks the real one.
-	await page.route('https://challenges.cloudflare.com/**', (route) =>
-		route.fulfill({
-			contentType: 'text/javascript',
-			body: `turnstile = {
-				render: (place, { callback }) => (setTimeout(callback, 50, 'XXXX.DUMMY.TOKEN.XXXX'), 'one'),
-				remove() {}
-			}`
-		})
-	);
+	await passBotCheck(page);
 	const name = `Crow ${Date.now().toString(36)}`;
 	const night = nightAt(Date.now());
 	const [poor, good] = [35, 80].map((speed) =>
@@ -217,8 +209,14 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 		extraHTTPHeaders: { Origin: baseURL! }
 	});
 	const same = name.toUpperCase().replace(' ', '.');
-	const taken = await stranger.post('/harvest-watch/api/join', { data: { name: same } });
+	const token = 'XXXX.DUMMY.TOKEN.XXXX';
+	const taken = await stranger.post('/harvest-watch/api/join', { data: { name: same, token } });
 	expect(taken.status()).toBe(409);
+	// Nor does a script get a name without the bot check.
+	const unproven = await stranger.post('/harvest-watch/api/join', {
+		data: { name: 'Some Script' }
+	});
+	expect(unproven.status()).toBe(403);
 	const { ticket } = await handOut(minutesAgo(20));
 	const saved = await stranger.post('/harvest-watch/api/board', { data: { ticket, token: 'x' } });
 	expect(saved.status()).toBe(401);

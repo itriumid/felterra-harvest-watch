@@ -40,11 +40,11 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 | The server replays the recording                    | Made-up scores and edited runs                 |
 | The ticket's clock against the run's length         | Runs finished faster than they could be played |
 | Rhythm: speed, evenness, time to find the next word | Simple scripts                                 |
-| Turnstile when saving                               | Scripts without a real browser                 |
+| Turnstile when joining and saving                   | Scripts without a real browser                 |
 | Rate limits                                         | Floods                                         |
 | Removing a player                                   | Whoever gets through anyway                    |
 
-- Turnstile passes last five minutes and work once, so it is asked for at saving and not at the start. The server must verify each one.
+- Turnstile passes last five minutes and work once, so it is asked for at joining and at saving, and not at the start. The server must verify each one.
 - Cloudflare's rate limits count separately in each of its locations. They slow a flood; they aren't an exact quota.
 - Odd results are held for a person to look at, never deleted by a rule alone. Fast people exist.
 - **What still gets through:** a patient script that types like a person. The first board accepts that.

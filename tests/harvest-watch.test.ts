@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { makeNight, TALES } from '../src/lib/game/nights.ts';
+import { passBotCheck } from './bot-check.ts';
 
 // Any error in the page fails the test that met it.
 const test = base.extend<{ quiet: void }>({
@@ -9,6 +10,9 @@ const test = base.extend<{ quiet: void }>({
 			const errors: string[] = [];
 			page.on('pageerror', (error) => errors.push(String(error)));
 			page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+			// These tests are about the page, and all of them share one address, which the server only
+			// answers so often. An answer without a run is one the page plays on without.
+			await page.route('**/api/runs', (route) => route.fulfill({ status: 201, json: {} }));
 			await use();
 			expect(errors).toEqual([]);
 		},
@@ -275,6 +279,7 @@ for (const [name, query] of [
 ])
 	test(`the ${name} screen meets level AA`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await passBotCheck(page);
 		await page.route('**/api/board*', (route) => {
 			const row = { score: 1200, longest: 6, you: false };
 			const rows = ['Tompel', 'Siti'].map((who, index) => ({

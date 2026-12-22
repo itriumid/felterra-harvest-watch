@@ -57,7 +57,12 @@ class Board {
 	busy = $state(false);
 	standing = $state.raw<Standing>({ is: 'checking' });
 
-	#last: { ranked: Ranked; sitekey: string } | null = null;
+	/** The run that just ended, once it's checked. */
+	#last: Ranked | null = null;
+	/** The bot check for a new player, begun before it's needed. */
+	#proof: { token: Promise<string | null>; ends: number } | null = null;
+	/** Stops the bot check when the player leaves the name. */
+	#until: AbortSignal | undefined;
 	#asked = 0;
 
 	async read(pace: Pace) {
@@ -85,7 +90,7 @@ class Board {
 		const checked = await finish(ranked, run);
 		if (this.standing !== mine) return; // another run has ended since
 		if (!checked) return void (this.standing = { is: 'unchecked' });
-		this.#last = { ranked, sitekey: checked.sitekey };
+		this.#last = ranked;
 		this.standing = { is: 'checked' };
 		if (this.player) await this.save();
 	}
@@ -96,11 +101,11 @@ class Board {
 		const mine: Standing = (this.standing = { is: 'saving' });
 		let next: Standing;
 		try {
-			const token = await prove(last.sitekey, 'save');
+			const token = await prove('save');
 			const saved = await ask<{ held: true } | { place: number; best: number; name: string }>(
 				'/api/board',
 				{
-					ticket: last.ranked.ticket,
+					ticket: last.ticket,
 					token
 				}
 			);
@@ -116,16 +121,48 @@ class Board {
 		if (this.standing === mine) this.standing = next;
 	}
 
+	/**
+	 * Begins the bot check while the name is still being typed. Safari wants a passkey made soon after
+	 * the tap that asks for it. Returns what stops the check again.
+	 */
+	expect() {
+		const leaving = new AbortController();
+		this.#until = leaving.signal;
+		this.#prove();
+		return () => {
+			leaving.abort();
+			this.#proof = null;
+		};
+	}
+
+	#prove() {
+		// A failure is nobody's concern until the name is sent. Then it's tried again, and told.
+		const token = prove('join', this.#until).catch(() => null);
+		this.#proof = { token, ends: Date.now() + 4 * 60_000 };
+	}
+
+	/** An answer to the bot check. Each works once. */
+	async #proven() {
+		const proof = this.#proof;
+		this.#proof = null;
+		const token = proof && Date.now() < proof.ends ? await proof.token : null;
+		return token ?? prove('join');
+	}
+
 	/** Makes a passkey for a new name. True when it worked. */
-	join = (name: string) =>
-		this.#sign(async () => {
+	async join(name: string) {
+		const joined = await this.#sign(async () => {
 			const { startRegistration } = await import('@simplewebauthn/browser');
 			const optionsJSON = await ask<Parameters<typeof startRegistration>[0]['optionsJSON']>(
 				'/api/join',
-				{ name }
+				{ name, token: await this.#proven() }
 			);
 			return ask('/api/join/finish', await startRegistration({ optionsJSON }));
 		});
+		// Ready for the next try, unless the player has left.
+		if (!joined && !this.#until?.aborted) this.#prove();
+		return joined;
+	}
 
 	/** Signs in with a passkey made before. True when it worked. */
 	enter = () =>

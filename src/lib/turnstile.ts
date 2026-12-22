@@ -18,6 +18,10 @@ declare global {
 	var turnstile: Turnstile | undefined;
 }
 
+/** Which widget this is. It's public. The other one is Turnstile's own for testing. */
+const widget = () =>
+	location.hostname === 'localhost' ? '1x00000000000000000000AA' : '0x4AAAAAAG78esmh6A8rJte2';
+
 let loading: Promise<Turnstile> | null = null;
 
 function load() {
@@ -35,17 +39,19 @@ function load() {
 }
 
 /** Shows this browser isn't a script. The answer works once, for five minutes. */
-export async function prove(sitekey: string, action: string): Promise<string> {
+export async function prove(action: 'join' | 'save', until?: AbortSignal): Promise<string> {
 	const turnstile = await load();
+	until?.throwIfAborted();
 	const place = document.createElement('div');
 	place.className = 'bot-check';
 	document.body.appendChild(place);
 	let id: string | undefined;
 	try {
 		return await new Promise((done, fail) => {
+			until?.addEventListener('abort', () => fail(until.reason), { once: true });
 			const failed = () => fail(new Error("The bot check didn't pass. Please try again."));
 			id = turnstile.render(place, {
-				sitekey,
+				sitekey: widget(),
 				action,
 				appearance: 'interaction-only',
 				callback: done,
