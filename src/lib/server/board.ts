@@ -16,8 +16,6 @@ export interface Row {
 	you: boolean;
 }
 const ROWS = 100;
-/** Runs by earlier rules are kept but not shown: a word paid far less then, so nobody could compare. */
-const COMPARABLE = 2;
 
 /** One night's board, or the one of all time. */
 export type Span = number | 'ever';
@@ -28,7 +26,6 @@ const bests = (span: Span) => `WITH bests AS (
 		ROW_NUMBER() OVER (PARTITION BY player ORDER BY score DESC, finished_at) AS nth
 	FROM results JOIN players ON players.id = results.player
 	WHERE endless = ?3 AND pace = ?1 AND state = 'shown' AND hidden = 0
-		AND rules >= ${COMPARABLE}
 		${span === 'ever' ? '' : 'AND night = ?4'}
 ), board AS (
 	SELECT player, name, score, longest,

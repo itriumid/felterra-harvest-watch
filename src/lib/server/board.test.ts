@@ -70,11 +70,10 @@ test('a night shows its own runs, and all time shows the best of each player', a
 	assert.deepEqual(await places('ever', 'touch', null), ['1 Wira 9000']);
 });
 
-test('runs from before the pay changed are kept, and not shown', async () => {
+test('runs by every version of the rules share a board', async () => {
 	tell('Tompel', 1, 28_565, { rules: 1 });
 	tell('Siti', 1, 900);
-	assert.deepEqual(await places(1, 'keyboard', null), ['1 Siti 900']);
-	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Siti 900']);
+	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Tompel 28565', '2 Siti 900']);
 });
 
 test('endless runs stand on boards of their own', async () => {
