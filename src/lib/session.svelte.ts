@@ -19,8 +19,10 @@ import { makeNight, nightAt, taleOf, type Night } from './game/nights.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
 import * as online from './online.ts';
+import { board } from './board.svelte.ts';
 
-export type Screen = 'title' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
+export type Screen =
+	'title' | 'board' | 'join' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
 
 /** A finished run, as this browser keeps it. */
 export interface Result {
@@ -67,8 +69,6 @@ class Session {
 	/** The card that was just picked, while its picture gets ready to fly. */
 	taken = $state<Charm | null>(null);
 	ending = $state.raw<Ending | null>(null);
-	/** What the server says about the run that just ended. */
-	checked = $state<online.Checked>('checking');
 	lessonStep = $state(0);
 	/** The last word in the lesson ended the chain. */
 	lessonMissed = $state(false);
@@ -84,7 +84,7 @@ class Session {
 	words = $derived.by<string[]>(() => {
 		if (this.screen === 'charm') return this.offers;
 		if (this.screen !== 'title') return [];
-		return this.results.length ? ['play', 'learn', 'records'] : ['play', 'learn'];
+		return ['play', 'learn', 'board', ...(this.results.length ? ['records'] : [])];
 	});
 	/** The night and its tale are only named while one is being told. */
 	telling = $derived(['play', 'paused', 'charm', 'ending'].includes(this.screen));
@@ -96,6 +96,8 @@ class Session {
 	/** The server's ticket for this run, if it handed it out. */
 	#ranked: online.Ranked | null = null;
 	#beginning = false;
+	/** Where the player was before being asked for a name. */
+	#before: Screen = 'title';
 	#stage: Stage | null = null;
 	#spare = 0; // time not yet turned into ticks
 	#typist: ((run: Run) => void) | null = null;
@@ -242,6 +244,7 @@ class Session {
 		if (this.screen === 'charm') this.#take(word as Charm);
 		else if (word === 'play') this.begin();
 		else if (word === 'learn') this.learn();
+		else if (word === 'board') this.showBoard();
 		else if (word === 'records') this.records();
 	}
 
@@ -337,15 +340,28 @@ class Session {
 			before
 		};
 		this.#show('ending');
-		void this.#check(run);
+		void board.stand(this.#ranked, run);
 		if (!this.#fixed()) online.prepare();
 	}
 
-	async #check(run: Run) {
-		this.checked = this.#ranked ? 'checking' : 'unchecked';
-		if (!this.#ranked) return;
-		const checked = await online.finish(this.#ranked, run);
-		if (this.#run === run) this.checked = checked;
+	showBoard() {
+		void board.read(this.pace);
+		this.#show('board');
+	}
+
+	/** Asks for a name and a passkey, then goes back to the ending or the board. */
+	join() {
+		board.problem = '';
+		this.#before = this.screen;
+		this.#show('join');
+	}
+
+	/** Leaves the name and passkey, whether it worked or not. */
+	joined() {
+		if (this.#before === 'ending') {
+			this.#show('ending');
+			if (board.player) void board.save();
+		} else this.showBoard();
 	}
 
 	/** The result as text, to paste somewhere. */

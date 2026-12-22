@@ -10,8 +10,9 @@ export interface Ranked {
 	seed: number;
 	rules: number;
 	ticket: string;
+	/** Who is signed in. */
+	player: string | null;
 }
-export type Checked = 'checking' | 'checked' | 'unchecked';
 
 /** A run waiting to be played gets old: the server gives it only so long. */
 const FRESH = 60 * 60 * 1000;
@@ -75,15 +76,15 @@ export async function take(): Promise<Ranked | null> {
 	return run;
 }
 
-/** Has the server check a finished run. */
-export async function finish({ ticket }: Ranked, { pace, log }: Run): Promise<Checked> {
+/** Has the server check a finished run. Answers with the key for the bot check, or null. */
+export async function finish({ ticket }: Ranked, { pace, log }: Run) {
 	for (const wait of [0, 1500, 5000]) {
 		await new Promise((go) => setTimeout(go, wait));
 		try {
-			return (await send('/api/results', { ticket, pace, log })) ? 'checked' : 'unchecked';
+			return await send<{ sitekey: string }>('/api/results', { ticket, pace, log });
 		} catch {
 			// Tried again after a while.
 		}
 	}
-	return 'unchecked';
+	return null;
 }

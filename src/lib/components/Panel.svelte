@@ -85,6 +85,12 @@
 			font-size: 1rem;
 		}
 	}
+	/* On a short screen the words reach the edges, so the light does too. */
+	@media (max-height: 30rem) {
+		.panel {
+			background: #fbdc9cf5;
+		}
+	}
 	.dark {
 		background: #140b0be0;
 		color: var(--cream);

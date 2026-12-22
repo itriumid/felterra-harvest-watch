@@ -52,7 +52,7 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 ## Sign-in
 
 - Playing needs nothing. Saving a score needs a name and a passkey on `itrium.id`, so a later Itrium game can use the same one.
-- The server keeps a random player number, the name, public keys, and a hashed recovery code. No email address.
+- The server keeps a random player number, the name and public keys. No email address. A recovery code, for whoever loses their passkey, is still to come.
 - Every page that asks for the passkey is checked against a list of our own addresses.
 - It starts as a separate module with its own tables inside this game. It becomes its own service when a second game needs it, and not before.
 - SimpleWebAuthn doesn't list Cloudflare Workers as supported, but version 14.2 makes and checks passkeys in Cloudflare's local runtime, and refuses a spoiled signature.
@@ -68,14 +68,14 @@ Names are checked against a list of blocked words, and can be reported.
 
 ## Cost
 
-It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000 database rows written a day, and Turnstile is free. The tightest limit is 10 ms of processor time a request. Replaying a run takes about 0.4 ms in Cloudflare's runtime on a fast laptop, 0.7 ms at worst. That must be measured again on Cloudflare itself. The paid plan starts at 5 US dollars a month.
+It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000 database rows written a day, and Turnstile is free. The tightest limit is 10 ms of processor time a request. Replaying a run takes about 0.4 ms in Cloudflare's runtime on a fast laptop, 0.7 ms at worst. On Cloudflare itself a whole check takes 2 to 3 ms, and 7 to 12 ms for the first few after a quiet spell. The paid plan starts at 5 US dollars a month.
 
 ## Order of work
 
 1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
-2. **Online without a board.** Built: the server hands out runs and checks them. Still to do: make its database and key on Cloudflare, deploy it, and measure the replay there.
-3. **The board.** Passkeys, names, Turnstile, tonight's board for keyboard and for touch.
-4. **Looking after it.** Held results, reports, removing players, a weekly board.
+2. **Online without a board.** Done: the server hands out runs and checks them.
+3. **The board.** Built: passkeys, names, Turnstile, tonight's board for keyboard and for touch.
+4. **Looking after it.** A page for held results, reports and removing players, instead of commands. Recovery codes, a weekly board, and deleting old recordings.
 5. **Indonesian.** Its own words, balance and board.
 
 **Stop point:** a month after the board opens, if a few dozen people aren't playing daily, stop before building live matches.

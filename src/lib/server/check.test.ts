@@ -2,7 +2,7 @@ import { assert, test } from 'vitest';
 import { makeNight, nightAt, taleOf } from '../game/nights.ts';
 import { RULES, TICKS, type Entry } from '../game/rules.ts';
 import { play } from '../game/typists.ts';
-import { check, isRecording } from './check.ts';
+import { check, isRecording, strange } from './check.ts';
 import { open, sign, type Ticket } from './tickets.ts';
 
 const now = Date.UTC(2026, 11, 30, 12);
@@ -17,14 +17,16 @@ const ticket = (more: Partial<Ticket> = {}): Ticket => ({
 const run = play(makeNight(39, taleOf(9)), { speed: 60, habit: 'chainer', seed: 3 });
 
 test('a ticket comes back as it was written, and only if the server wrote it', async () => {
-	const signed = await sign(ticket(), 'key');
-	assert.deepEqual(await open(signed, 'key'), ticket());
-	assert.isNull(await open(signed, 'another key'));
+	const signed = await sign('ticket', ticket(), 'key');
+	assert.deepEqual(await open('ticket', signed, 'key'), ticket());
+	assert.isNull(await open('ticket', signed, 'another key'));
 
 	const lucky = Buffer.from(JSON.stringify(ticket({ seed: 7 }))).toString('base64url');
-	assert.isNull(await open(`${lucky}.${signed.split('.')[1]}`, 'key'));
+	assert.isNull(await open('ticket', `${lucky}.${signed.split('.')[1]}`, 'key'));
+	const pass = { player: 'one', name: 'Tompel', ends: now };
+	assert.isNull(await open('ticket', await sign('pass', pass, 'key'), 'key'));
 	for (const nonsense of ['', '.', 'a.b', `${signed}.more`, signed.split('.')[0]])
-		assert.isNull(await open(nonsense, 'key'), nonsense);
+		assert.isNull(await open('ticket', nonsense, 'key'), nonsense);
 });
 
 test('an honest run gets the score it had', () => {
@@ -83,4 +85,17 @@ test('a night begins at midnight UTC', () => {
 	assert.equal(nightAt(Date.UTC(2026, 11, 22, 23, 59, 59)), 1);
 	assert.equal(nightAt(Date.UTC(2026, 11, 23)), 2);
 	assert.equal(nightAt(0), 1);
+});
+
+test('a run too fast or too even for a person is looked at first', () => {
+	for (let seed = 1; seed <= 24; seed++) {
+		const player = { speed: 50 + seed * 5, habit: 'chainer', seed } as const;
+		const script = play(makeNight(seed), player);
+		assert.isTrue(strange(script.log, script), `a script, seed ${seed}`);
+		const someone = play(makeNight(seed), { ...player, loose: 0.7 });
+		assert.isFalse(strange(someone.log, someone), `a person, seed ${seed}`);
+	}
+	const fast = { ...run, tick: run.tick / 8 };
+	const loose = play(makeNight(39), { speed: 60, habit: 'chainer', loose: 0.7 });
+	assert.isTrue(strange(loose.log, fast));
 });

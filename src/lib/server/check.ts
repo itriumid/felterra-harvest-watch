@@ -2,7 +2,15 @@
 // browser thinks its score is never comes into it.
 
 import { makeNight, taleOf } from '../game/nights.ts';
-import { replay, RULES, TICKS, type Entry, type Pace, type Run } from '../game/rules.ts';
+import {
+	replay,
+	RULES,
+	TICKS,
+	wordsAMinute,
+	type Entry,
+	type Pace,
+	type Run
+} from '../game/rules.ts';
 import type { Ticket } from './tickets.ts';
 
 /** A long, busy run is about 6 KB. */
@@ -17,6 +25,30 @@ export type Refusal =
 	| 'the rules have changed'
 	| "the recording doesn't play"
 	| 'the run was faster than time';
+
+/** Faster than nearly anyone alive, over a whole run. */
+const TOO_FAST = 200;
+/** The spread of the time between letters, as a share of its average. People are never this even. */
+const TOO_EVEN = 0.18;
+const ENOUGH = 60;
+
+/**
+ * Whether a person should look at this run before it's shown. It's a reason to look, not a verdict:
+ * fast people exist.
+ */
+export function strange(log: Entry[], run: Run) {
+	if (wordsAMinute(run) > TOO_FAST) return true;
+	const all = log
+		.slice(1)
+		.map(([tick], index) => tick - log[index][0])
+		.sort((first, second) => first - second);
+	// The pauses to find the next word are left out: the rhythm within words is what gives a script away.
+	const gaps = all.filter((gap) => gap < 2 * all[Math.floor(all.length / 2)]);
+	if (gaps.length < ENOUGH) return false;
+	const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
+	const spread = Math.sqrt(gaps.reduce((sum, gap) => sum + (gap - average) ** 2, 0) / gaps.length);
+	return spread < average * TOO_EVEN;
+}
 
 const isEntry = (entry: unknown): entry is Entry =>
 	Array.isArray(entry) &&

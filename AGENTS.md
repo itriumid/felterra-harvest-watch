@@ -99,6 +99,12 @@ it: `pnpm build && npx wrangler deploy` does.
 - **The server decides.** `src/lib/server/` and `src/routes/api/` hand out each run's number in a
   signed ticket and play its recording again. Never accept a score, a number or a time from the
   browser. An address is only counted for the rate limit, never stored.
+- **Passkeys belong to `itrium.id`.** `src/lib/server/passkeys.ts` and its tables keep to themselves,
+  to become a service of their own when a second game needs them. `site.ts` lists the only addresses
+  that may ask for one.
+- **We keep a random number, a name and public keys for each player,** and nothing else about them.
+- **The bot check loads only when a score goes to the board.** It's the one thing that comes from
+  another address, `challenges.cloudflare.com`. Don't add a second.
 - **The game never needs the server.** Without it a run still starts within a second; it just isn't
   checked. `?seed`, `?night` and `?auto` never ask for one.
 - **Balance is measured.** After changing words, speeds, pay or upgrades, run `pnpm balance` and

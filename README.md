@@ -33,15 +33,26 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 The server, which hands out runs and checks them:
 
 - `src/routes/api/`: what the browser asks
-- `src/lib/server/`: tickets, and playing a recording again
+- `src/lib/server/`: tickets, playing a recording again, names, passkeys, the bot check and the board
 - `migrations/`: the database
 
 Around it:
 
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
 - `src/lib/online.ts`: asking the server for runs, and having them checked
+- `src/lib/board.svelte.ts`, `turnstile.ts`: the board, signing in and the bot check, as the page sees them
 - `src/lib/components/`: the screens
 - `src/routes/+page.svelte`: the page, and the keyboard
+
+## Looking after the board
+
+There's no page for this yet, only the database. Runs that were too fast or too even wait to be looked at:
+
+```sh
+npx wrangler d1 execute DATABASE --remote --command "SELECT results.id, name, night, pace, score FROM results JOIN players ON players.id = player WHERE state = 'held'"
+```
+
+Set a run's `state` to `shown` or `hidden`, or a player's `hidden` to 1 to take them off every board.
 
 ## License
 

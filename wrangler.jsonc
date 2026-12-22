@@ -28,7 +28,7 @@
 		{ "name": "OFTEN", "namespace_id": "3901", "simple": { "limit": 20, "period": 60 } }
 	],
 	// Set with `wrangler secret put`; locally it's in `.dev.vars`, copied from `.dev.vars.example`.
-	"secrets": { "required": ["TICKET_KEY"] },
+	"secrets": { "required": ["TICKET_KEY", "TURNSTILE_SECRET"] },
 	"workers_dev": false,
 	"preview_urls": false,
 	// No logs of visitors' requests are kept.

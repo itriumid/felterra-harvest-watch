@@ -266,13 +266,25 @@ test('the switches are remembered', async ({ page, isMobile }) => {
 
 for (const [name, query] of [
 	['title', ''],
+	['board', ''],
+	['join', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
 	['ending', '?seed=1&auto=60&from=99999'],
 	['lost ending', '?seed=1&auto=9&from=99999']
 ])
 	test(`the ${name} screen meets level AA`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.route('**/api/board*', (route) => {
+			const row = { score: 1200, longest: 6, you: false };
+			const rows = ['Tompel', 'Siti'].map((name, index) => ({ ...row, name, place: index + 1 }));
+			return route.fulfill({ json: { night: 1, player: null, rows } });
+		});
 		await open(page, query);
+		if (name === 'board' || name === 'join') {
+			await page.getByRole('button', { name: 'board' }).click();
+			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
+		}
+		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
 		await page.waitForTimeout(300);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

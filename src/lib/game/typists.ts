@@ -21,6 +21,8 @@ export interface Player {
 	speed: number;
 	habit: Habit;
 	typos?: number;
+	/** How much the time between letters wanders, as a share of it. People wander about 0.7. */
+	loose?: number;
 	seed?: number;
 }
 
@@ -43,7 +45,7 @@ const HABITS: Record<Habit, (run: Run, danger: number) => Guest | null> = {
 };
 
 /** A player at the keys: call the result once a tick. */
-export function makeTypist({ speed, habit, typos = 0.04, seed = 1 }: Player) {
+export function makeTypist({ speed, habit, typos = 0.04, loose = 0.2, seed = 1 }: Player) {
 	const random = seeded(seed + 7777);
 	const every = TICKS / ((speed * 5) / 60);
 	let ready = 0;
@@ -65,7 +67,7 @@ export function makeTypist({ speed, habit, typos = 0.04, seed = 1 }: Player) {
 		const word = (target(run) ?? aim)?.word;
 		if (!word) return;
 		type(run, random() < typos ? 'q' : word[run.typed.length]);
-		ready = run.tick + every * (0.8 + random() * 0.4);
+		ready = run.tick + every * (1 - loose + random() * 2 * loose);
 	};
 }
 

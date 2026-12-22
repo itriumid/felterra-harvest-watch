@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import Board from '#lib/components/Board.svelte';
 	import Charms from '#lib/components/Charms.svelte';
 	import Ending from '#lib/components/Ending.svelte';
 	import Header from '#lib/components/Header.svelte';
+	import Join from '#lib/components/Join.svelte';
 	import Keys from '#lib/components/Keys.svelte';
 	import Lesson from '#lib/components/Lesson.svelte';
 	import Paused from '#lib/components/Paused.svelte';
@@ -67,6 +69,10 @@
 	</canvas>
 	{#if session.screen === 'title'}
 		<Title />
+	{:else if session.screen === 'board'}
+		<Board />
+	{:else if session.screen === 'join'}
+		<Join />
 	{:else if session.screen === 'records'}
 		<Records />
 	{:else if session.screen === 'lesson'}

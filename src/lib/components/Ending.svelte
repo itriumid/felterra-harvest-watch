@@ -4,6 +4,7 @@
 	import { session, type Ending } from '#lib/session.svelte.js';
 	import Panel from './Panel.svelte';
 	import Picture from './Picture.svelte';
+	import Standing from './Standing.svelte';
 
 	const { ending }: { ending: Ending } = $props();
 	let copied = $state('Copy result');
@@ -36,15 +37,7 @@
 			Your first score on this night.
 		{/if}
 	</p>
-	<p class="how">
-		{#if session.checked === 'checking'}
-			The Elder is counting the grains.
-		{:else if session.checked === 'checked'}
-			The Elder counted too, and agrees.
-		{:else}
-			This one wasn't checked, so it only counts here.
-		{/if}
-	</p>
+	<Standing />
 	<dl>
 		<dt>Longest chain</dt>
 		<dd class="number">{ending.longest}</dd>
