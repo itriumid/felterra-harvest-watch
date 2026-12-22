@@ -116,8 +116,9 @@ class Session {
 				seen: this.screen === 'play' || this.screen === 'lesson'
 			});
 		};
-		// The stage measures words as it draws them, so it waits for the letters.
-		Promise.all([
+		// The stage measures words as it draws them, so it waits for the letters. If they can't be had,
+		// the game starts with the browser's own.
+		Promise.allSettled([
 			document.fonts.load(`600 32px ${WORDS}`),
 			document.fonts.load(`32px ${CARVED}`)
 		]).then(() => {

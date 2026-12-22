@@ -91,6 +91,17 @@ test('a word scores, and a pause stops everything', async ({ page, isMobile }) =
 	await expect(page.getByText(/Night \d/)).toHaveCount(0);
 });
 
+test('the game starts without its title typeface', async ({ page, isMobile }) => {
+	// A file that isn't a font. A missing one would log an error, which fails every test here.
+	await page.route(/skranji.*woff/, (route) => route.fulfill({ body: 'not a font' }));
+	await open(page);
+	await press(page, 'play', isMobile);
+	await expect(async () => {
+		await say(page, night.scenes[0][0].word, isMobile);
+		await expect(page.locator('.count b')).not.toHaveText('0', { timeout: 250 });
+	}).toPass({ timeout: 20_000 });
+});
+
 test('menus and cards can be typed, and walked with the arrows', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Phones tap');
 	await open(page);
