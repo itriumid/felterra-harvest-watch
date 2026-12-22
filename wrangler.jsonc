@@ -1,6 +1,5 @@
 /**
- * For Cloudflare Workers, where this will be served from. Its address will be
- * play.itrium.id/harvest-watch, but no route is set yet, so nothing deploys.
+ * For Cloudflare Workers, where this is served from, at play.itrium.id/harvest-watch.
  * https://developers.cloudflare.com/workers/wrangler/configuration/
  */
 {
@@ -11,7 +10,11 @@
 	// The adapter sets the Worker's entry and where its files are, in the configuration it writes
 	// for the build.
 	"assets": { "binding": "ASSETS" },
+	// The whole address belongs to this Worker while Harvest Watch is the only game there. A later
+	// game can claim its own path with a route, which Cloudflare checks before a custom domain.
+	"routes": [{ "pattern": "play.itrium.id", "custom_domain": true }],
 	"workers_dev": false,
+	"preview_urls": false,
 	// No logs of visitors' requests are kept.
 	"observability": { "enabled": false }
 }
