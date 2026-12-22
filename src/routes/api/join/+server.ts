@@ -7,11 +7,10 @@ import type { RequestHandler } from './$types';
 
 /** Begins making a passkey for a new player. */
 export const POST: RequestHandler = async ({ request, url, getClientAddress }) => {
-	const address = getClientAddress();
-	await notTooOften('join', address);
+	await notTooOften('join', getClientAddress());
 	const { name, token } = await readJson(request, 8 * 1024);
 	const read = readName(name);
 	if ('problem' in read) error(422, read.problem);
-	await person(token, 'join', address, url);
+	await person(token, 'join', url);
 	return json(await askNew(read.name, url));
 };

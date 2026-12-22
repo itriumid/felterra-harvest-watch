@@ -98,6 +98,8 @@ class Session {
 	/** The server's ticket for this run, if it handed it out. */
 	#ranked: online.Ranked | null = null;
 	#beginning = false;
+	/** How many screens there have been. */
+	#shown = 0;
 	/** The name was asked for from the board, and not from the ending. */
 	#fromBoard = false;
 	#stage: Stage | null = null;
@@ -166,10 +168,10 @@ class Session {
 		if (this.#beginning) return;
 		this.#beginning = true;
 		sound.wake();
-		const from = this.screen;
+		const from = this.#shown;
 		this.#ranked = this.#fixed() ? null : await online.take();
 		this.#beginning = false;
-		if (this.screen !== from) return;
+		if (this.#shown !== from) return; // gone elsewhere, even if back by now
 		if (this.#ranked) {
 			this.number = this.#ranked.night;
 			this.best = this.#bestScore();
@@ -408,6 +410,7 @@ class Session {
 
 	#show(screen: Screen) {
 		this.spelled = '';
+		this.#shown++;
 		this.screen = screen;
 	}
 

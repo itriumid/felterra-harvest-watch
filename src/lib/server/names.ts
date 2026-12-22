@@ -1,7 +1,8 @@
 // What a player may be called, on a board everyone can see.
 
-/** Letters of the Latin alphabet with any accents, digits, and single spaces, dots, dashes or underscores. */
-const SHAPE = /^[\p{Script=Latin}\d]+(?:(?:\.? |[._-])[\p{Script=Latin}\d]+)*$/u;
+/** Letters of the Latin alphabet with their accents, digits, and single spaces, dots, dashes or underscores. */
+const SHAPE =
+	/^(?:[\p{Script=Latin}\d]\p{M}{0,2})+(?:(?:\.? |[._-])(?:[\p{Script=Latin}\d]\p{M}{0,2})+)*$/u;
 const LEAST = 3;
 const MOST = 16;
 

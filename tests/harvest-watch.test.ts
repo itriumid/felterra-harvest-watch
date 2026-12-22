@@ -1,20 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { makeNight, TALES } from '../src/lib/game/nights.ts';
 import { passBotCheck } from './bot-check.ts';
+import { test as base } from './page.ts';
 
-// Any error in the page fails the test that met it.
-const test = base.extend<{ quiet: void }>({
-	quiet: [
+// These tests are about the page, and all of them share one address, which the server only answers so
+// often. An answer without a run is one the page plays on without.
+const test = base.extend<{ alone: void }>({
+	alone: [
 		async ({ page }, use) => {
-			const errors: string[] = [];
-			page.on('pageerror', (error) => errors.push(String(error)));
-			page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
-			// These tests are about the page, and all of them share one address, which the server only
-			// answers so often. An answer without a run is one the page plays on without.
 			await page.route('**/api/runs', (route) => route.fulfill({ status: 201, json: {} }));
 			await use();
-			expect(errors).toEqual([]);
 		},
 		{ auto: true }
 	]
@@ -306,3 +302,24 @@ for (const [name, query] of [
 			violations.map((one) => `${one.id}: ${one.nodes.map((node) => node.target).join(', ')}`)
 		).toEqual([]);
 	});
+
+test('the board keeps its rows on a phone held sideways', async ({ page }) => {
+	await page.setViewportSize({ width: 740, height: 340 });
+	const rows = Array.from({ length: 20 }, (_, index) => ({
+		place: index + 1,
+		name: `Teller ${index + 1}`,
+		score: 2000 - index,
+		longest: 5,
+		you: false
+	}));
+	await page.route('**/api/board*', (route) =>
+		route.fulfill({ json: { night: 1, player: 'Tompel', rows } })
+	);
+	await open(page);
+	await page.getByRole('button', { name: 'board' }).click();
+	for (const cell of ['Teller 1', 'Teller 20']) {
+		const row = page.getByRole('cell', { name: cell, exact: true });
+		await row.scrollIntoViewIfNeeded();
+		await expect(row).toBeInViewport({ ratio: 0.9 });
+	}
+});

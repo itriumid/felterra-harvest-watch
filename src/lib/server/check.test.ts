@@ -1,6 +1,6 @@
 import { assert, test } from 'vitest';
 import { makeNight, nightAt, taleOf } from '../game/nights.ts';
-import { RULES, TICKS, type Entry } from '../game/rules.ts';
+import { replay, RULES, TICKS, type Entry } from '../game/rules.ts';
 import { play } from '../game/typists.ts';
 import { check, isRecording, strange } from './check.ts';
 import { open, sign, type Ticket } from './tickets.ts';
@@ -91,11 +91,18 @@ test('a run too fast or too even for a person is looked at first', () => {
 	for (let seed = 1; seed <= 24; seed++) {
 		const player = { speed: 50 + seed * 5, habit: 'chainer', seed } as const;
 		const script = play(makeNight(seed), player);
-		assert.isTrue(strange(script.log, script), `a script, seed ${seed}`);
+		assert.isTrue(strange(script), `a script, seed ${seed}`);
 		const someone = play(makeNight(seed), { ...player, loose: 0.7 });
-		assert.isFalse(strange(someone.log, someone), `a person, seed ${seed}`);
+		assert.isFalse(strange(someone), `a person, seed ${seed}`);
 	}
-	const fast = { ...run, tick: run.tick / 8 };
 	const loose = play(makeNight(39), { speed: 60, habit: 'chainer', loose: 0.7 });
-	assert.isTrue(strange(loose.log, fast));
+	const fast = { ...loose, tick: loose.tick / 8 };
+	assert.isTrue(strange(fast));
+
+	// Padding that does nothing in the game can't hide a script's rhythm.
+	const script = play(makeNight(39), { speed: 60, habit: 'chainer' });
+	const padding = Array.from({ length: 2000 }, () => [0, '-'] as Entry);
+	const padded = replay(makeNight(39), 'keyboard', [...padding, ...script.log]);
+	assert.isTrue(strange(padded!));
+	assert.isTrue(strange({ ...loose, log: loose.log.flatMap((entry) => [entry, entry, entry]) }));
 });

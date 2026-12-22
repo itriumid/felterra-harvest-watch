@@ -15,13 +15,17 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	const ticket = typeof signed === 'string' ? await open('ticket', signed, key) : null;
 	if (!ticket || !isPace(pace) || !isRecording(log)) error(400, 'That is not a run.');
 
+	// Sending a run twice is harmless, so a browser can try again when the answer got lost. The first one
+	// stands, even if its ticket has run out since.
+	const database = env.DATABASE;
+	const known = database.prepare('SELECT score FROM results WHERE id = ?').bind(ticket.id);
+	const before = await known.first<{ score: number }>();
+	if (before) return json(before);
+
 	const now = Date.now();
 	const run = check(ticket, pace, log, now);
 	if (typeof run === 'string') error(422, `Not counted: ${run}.`);
 
-	// Sending a run twice is harmless, so a browser can try again when the answer got lost. The first
-	// one stands.
-	const database = env.DATABASE;
 	const [, , stored] = await database.batch<{ score: number }>([
 		database
 			.prepare(`DELETE FROM results WHERE state = 'held' AND player IS NULL AND finished_at < ?`)
@@ -44,9 +48,9 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 				ticket.began,
 				now,
 				JSON.stringify(log),
-				Number(strange(log, run))
+				Number(strange(run))
 			),
-		database.prepare('SELECT score FROM results WHERE id = ?').bind(ticket.id)
+		known
 	]);
 	return json({ score: stored.results[0].score });
 };

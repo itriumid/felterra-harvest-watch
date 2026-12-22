@@ -36,14 +36,17 @@ const ENOUGH = 60;
  * Whether a person should look at this run before it's shown. It's a reason to look, not a verdict:
  * fast people exist.
  */
-export function strange(log: Entry[], run: Run) {
+export function strange(run: Run) {
 	if (wordsAMinute(run) > TOO_FAST) return true;
-	const all = log
+	// The log of the replay, not the one that was sent: it leaves out whatever did nothing.
+	const all = run.log
 		.slice(1)
-		.map(([tick], index) => tick - log[index][0])
+		.map(([tick], index) => tick - run.log[index][0])
 		.sort((first, second) => first - second);
 	// The pauses to find the next word are left out: the rhythm within words is what gives a script away.
-	const gaps = all.filter((gap) => gap < 2 * all[Math.floor(all.length / 2)]);
+	const middle = all[Math.floor(all.length / 2)];
+	if (middle === 0) return true; // half the letters came at the very same moment as another
+	const gaps = all.filter((gap) => gap < 2 * middle);
 	if (gaps.length < ENOUGH) return false;
 	const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
 	const spread = Math.sqrt(gaps.reduce((sum, gap) => sum + (gap - average) ** 2, 0) / gaps.length);

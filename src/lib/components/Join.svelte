@@ -9,14 +9,22 @@
 	let name = $state(known ?? '');
 
 	// Changing a name needs no bot check: whoever does it has passed one.
-	onMount(() => (known ? undefined : board.expect()));
+	let here = true;
+	onMount(() => {
+		const stop = known ? undefined : board.expect();
+		return () => {
+			here = false;
+			stop?.();
+		};
+	});
 
+	// Whoever left before the answer came stays where they went.
 	async function join(event: SubmitEvent) {
 		event.preventDefault();
-		if (await (known ? board.rename(name) : board.join(name))) session.joined();
+		if ((await (known ? board.rename(name) : board.join(name))) && here) session.joined();
 	}
 	async function enter() {
-		if (await board.enter()) session.joined();
+		if ((await board.enter()) && here) session.joined();
 	}
 </script>
 

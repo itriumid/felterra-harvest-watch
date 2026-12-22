@@ -15,7 +15,7 @@
 	{@render look()}
 {:else if standing.is === 'shown'}
 	<p>
-		{board.player}, you're number <b class="number">{standing.place}</b> tonight.
+		{standing.name}, you're number <b class="number">{standing.place}</b> tonight.
 		{@render look()}
 	</p>
 {:else if standing.is === 'failed'}
@@ -43,12 +43,3 @@
 		{#if standing.is === 'held' || standing.is === 'unchecked'}{@render look()}{/if}
 	</p>
 {/if}
-
-<style>
-	.link {
-		font-weight: 650;
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-		padding: 0.35rem 0.25rem;
-	}
-</style>

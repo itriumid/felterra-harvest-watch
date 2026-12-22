@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { passBotCheck } from './bot-check.ts';
+import { test } from './page.ts';
 import { readFileSync } from 'node:fs';
 import { makeNight, nightAt, taleOf } from '../src/lib/game/nights.ts';
 import { RULES } from '../src/lib/game/rules.ts';
@@ -91,7 +92,8 @@ for (const [name, answers] of [
 	['a run from the server is checked at the end', true],
 	['a run without the server can still be played', false]
 ] as const)
-	test(name, async ({ page }) => {
+	test(name, async ({ page, forgive }) => {
+		if (!answers) forgive(/Failed to load resource|api\/runs/);
 		await hurry(page);
 		await page.route('**/api/runs', async (route) =>
 			answers ? route.fulfill({ json: await handOut(minutesAgo(20)) }) : route.abort()
@@ -107,9 +109,11 @@ for (const [name, answers] of [
 test('a player makes a passkey, stands on the board, and comes back to it', async ({
 	page,
 	playwright,
-	baseURL
+	baseURL,
+	forgive
 }, { project }) => {
 	test.skip(project.name !== 'chrome', 'Only Chrome lends tests a passkey');
+	forgive(/status of (409|422)/); // names that are refused on purpose
 	const devtools = await page.context().newCDPSession(page);
 	await devtools.send('WebAuthn.enable');
 	await devtools.send('WebAuthn.addVirtualAuthenticator', {
@@ -178,10 +182,18 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 		await expect(page.getByRole('cell', { name })).toHaveCount(1);
 	}
 
-	await page.getByRole('button', { name: `Sign out ${name}` }).click();
+	await page.getByRole('button', { name: 'Sign out' }).click();
 	await expect(row).toHaveCount(0);
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.getByRole('button', { name: 'I have a passkey' }).click();
+	await expect(row).toContainText(name);
+
+	// Tonight is part of all time.
+	await page.getByText('All time', { exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'The best tellers of all time' })).toBeVisible();
+	await expect(row).toContainText(good.score.toLocaleString('en-US'));
+	await page.getByText('Tonight', { exact: true }).click();
+	await expect(page.getByRole('heading', { name: "Tonight's best tellers" })).toBeVisible();
 	await expect(row).toContainText(name);
 
 	// Another name, for the same player and the same run.
@@ -195,7 +207,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await expect(row).toContainText(other);
 	await expect(row).toContainText(good.score.toLocaleString('en-US'));
 	await expect(page.getByRole('cell', { name })).toHaveCount(0);
-	await page.getByRole('button', { name: `Sign out ${other}` }).click();
+	await page.getByRole('button', { name: 'Sign out' }).click();
 	// The old name is free. Whoever takes it can't take the new one too.
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.getByLabel('Your name on the board').fill(name);

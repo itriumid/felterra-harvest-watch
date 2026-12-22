@@ -4,20 +4,33 @@
 	import { session } from '#lib/session.svelte.js';
 	import Pace from './Pace.svelte';
 	import Panel from './Panel.svelte';
+	import Switch from './Switch.svelte';
+
+	const SPANS = [
+		['tonight', 'Tonight'],
+		['ever', 'All time']
+	] as const;
+	const ever = $derived(board.span === 'ever');
 </script>
 
 <Panel>
-	<h2>Tonight's best tellers</h2>
-	<Pace value={board.pace} onchoose={(pace) => board.read(pace)} />
+	<h2>{ever ? 'The best tellers of all time' : "Tonight's best tellers"}</h2>
+	<div class="choices">
+		<Switch
+			legend="Which board"
+			choices={SPANS}
+			value={board.span}
+			onchoose={(span) => board.read(board.pace, span)}
+		/>
+		<Pace value={board.pace} onchoose={(pace) => board.read(pace)} />
+	</div>
 	{#if board.problem}
 		<p role="alert">{board.problem}</p>
-		<button type="button" class="plaque quiet" onclick={() => board.read(board.pace)}>
-			Try again
-		</button>
+		<button type="button" class="plaque quiet" onclick={() => board.read()}> Try again </button>
 	{:else if !board.rows}
 		<p class="how">Fetching the board.</p>
 	{:else if !board.rows.length}
-		<p>Nobody has told tonight's story yet. You could be first.</p>
+		<p>Nobody has told {ever ? 'a' : "tonight's"} story yet. You could be first.</p>
 	{:else}
 		<!-- A long board scrolls by itself, so it has to be reachable without a mouse. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -31,7 +44,8 @@
 						<tr class={{ you: row.you }}>
 							<td class="number">{row.place}</td>
 							<td>
-								{row.name}{#if row.you}<span class="unseen"> (you)</span>{/if}
+								{row.name}{#if row.you}
+									(you){/if}
 							</td>
 							<td class="number">{row.score.toLocaleString('en-US')}</td>
 							<td class="number">{row.longest}</td>
@@ -41,27 +55,47 @@
 			</table>
 		</div>
 	{/if}
-	<p class="how">A new board opens at midnight UTC. Your best run of the night counts.</p>
+	<p class="how">
+		{ever
+			? 'Your best run on any night counts.'
+			: 'A new board opens at midnight UTC. Your best run of the night counts.'}
+	</p>
 	<div class="row">
 		<button type="button" class="plaque" onclick={() => session.leaveBoard()} {@attach focused}>
 			{session.origin === 'ending' ? 'Back to your run' : 'Back to the menu'}
 		</button>
-		{#if board.player}
-			<button type="button" class="plaque quiet" onclick={() => session.join()}>Change name</button>
-			<button type="button" class="plaque quiet" onclick={() => board.leave()}>
-				Sign out {board.player}
-			</button>
-		{:else}
+		{#if !board.player}
 			<button type="button" class="plaque quiet" onclick={() => session.join()}>Sign in</button>
 		{/if}
 	</div>
+	{#if board.player}
+		<p>
+			You're {board.player}.
+			<button type="button" class="link" onclick={() => session.join()}>Change name</button>
+			<button type="button" class="link" onclick={() => board.leave()}>Sign out</button>
+		</p>
+	{/if}
 </Panel>
 
 <style>
+	.choices {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem 0.75rem;
+	}
 	.rows {
 		width: min(30rem, 100%);
+		min-height: 9rem;
 		max-height: 46vh;
 		overflow-y: auto;
+	}
+	/* On a short screen the whole panel scrolls. Two things that scroll would leave no room for either. */
+	@media (max-height: 30rem) {
+		.rows {
+			max-height: none;
+			overflow: visible;
+		}
 	}
 	table {
 		width: 100%;
@@ -89,12 +123,10 @@
 	.you {
 		background: var(--gold);
 	}
-	.unseen {
-		position: absolute;
-		clip-path: inset(50%);
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
+	@media (max-width: 40rem) and (min-height: 30rem) {
+		.rows {
+			max-height: 36vh;
+		}
 	}
 	@media (max-width: 40rem) {
 		th,

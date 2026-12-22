@@ -5,7 +5,7 @@ import { siteAt } from './site.ts';
 const VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 /** Asks Turnstile whether a person's browser did this. Any doubt, or no answer, is a no. */
-export async function person(token: unknown, action: string, address: string, url: URL) {
+export async function person(token: unknown, action: string, url: URL) {
 	const refuse = () => error(403, 'The bot check did not pass. Please try again.');
 	if (typeof token !== 'string' || !token || token.length > 2048 || !env.TURNSTILE_SECRET) refuse();
 	let answer: {
@@ -19,8 +19,7 @@ export async function person(token: unknown, action: string, address: string, ur
 			method: 'POST',
 			body: new URLSearchParams({
 				secret: env.TURNSTILE_SECRET,
-				response: token as string,
-				remoteip: address
+				response: token as string
 			}),
 			signal: AbortSignal.timeout(10_000)
 		});

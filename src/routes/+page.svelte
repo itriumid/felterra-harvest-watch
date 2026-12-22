@@ -41,6 +41,8 @@
 			if (key === 'Backspace') session.letGo();
 		} else if (/^Arrow/.test(key)) {
 			if (typing || target instanceof HTMLInputElement) return;
+			// A long board scrolls with them.
+			if (target instanceof Element && target.closest('[role="region"]')) return;
 			event.preventDefault();
 			walk(key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1);
 		} else if (/^[a-z]$/i.test(key)) {

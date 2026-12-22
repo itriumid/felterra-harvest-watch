@@ -74,7 +74,7 @@ It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000
 
 1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
 2. **Online without a board.** Done: the server hands out runs and checks them.
-3. **The board.** Built: passkeys, names, Turnstile, tonight's board for keyboard and for touch.
+3. **The board.** Built: passkeys, names, Turnstile, and four boards: tonight's and all time, for keyboard and for touch.
 4. **Looking after it.** A page for held results, reports and removing players, instead of commands. Recovery codes, a weekly board, and deleting old recordings.
 5. **Indonesian.** Its own words, balance and board.
 

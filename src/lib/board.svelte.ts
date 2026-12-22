@@ -15,14 +15,27 @@ export interface Row {
 }
 export type Standing =
 	| { is: 'checking' | 'unchecked' | 'checked' | 'saving' | 'held' }
-	| { is: 'shown'; place: number; best: number }
+	| { is: 'shown'; place: number; best: number; name: string }
 	| { is: 'failed'; problem: string };
+
+/** Tonight's board starts empty every night. The other one never does. */
+export type Span = 'tonight' | 'ever';
 
 type Address =
 	| `/api/${'join' | 'enter'}${'' | '/finish'}`
 	| '/api/leave'
 	| '/api/name'
-	| `/api/board${'' | `?pace=${Pace}`}`;
+	| `/api/board${'' | `?pace=${Pace}&span=${Span}`}`;
+
+/** The server's no, in words for the player. */
+class Refused extends Error {
+	constructor(
+		readonly status: number,
+		message = 'Something went wrong. Please try again.'
+	) {
+		super(message);
+	}
+}
 
 async function ask<Answer>(address: Address, body?: unknown): Promise<Answer> {
 	let answer: Response;
@@ -41,17 +54,16 @@ async function ask<Answer>(address: Address, body?: unknown): Promise<Answer> {
 	}
 	if (answer.status === 204) return undefined as Answer;
 	const said = (await answer.json().catch(() => null)) as Answer & { message?: string };
-	if (!answer.ok || !said)
-		throw new Error(said?.message ?? 'Something went wrong. Please try again.');
+	if (!answer.ok || !said) throw new Refused(answer.status, said?.message);
 	return said;
 }
 
 class Board {
 	player = $state<string | null>(null);
 	pace = $state<Pace>('keyboard');
-	/** Tonight's rows, or null while they're on their way. */
+	span = $state<Span>('tonight');
+	/** The board's rows, or null while they're on their way. */
 	rows = $state.raw<Row[] | null>(null);
-	night = $state(0);
 	/** What went wrong on the board or while signing in, in words for the player. */
 	problem = $state('');
 	busy = $state(false);
@@ -64,17 +76,27 @@ class Board {
 	/** Stops the bot check when the player leaves the name. */
 	#until: AbortSignal | undefined;
 	#asked = 0;
+	/** Goes up whenever someone signs in or out, so an answer from before can be told apart. */
+	#who = 0;
 
-	async read(pace: Pace) {
+	#is(player: string | null) {
+		this.player = player;
+		this.#who++;
+	}
+
+	async read(pace = this.pace, span = this.span) {
 		const asked = ++this.#asked;
 		this.pace = pace;
+		this.span = span;
 		this.rows = null;
 		this.problem = '';
 		try {
-			const board = await ask<{ night: number; player: string | null; rows: Row[] }>(
-				`/api/board?pace=${pace}`
+			const board = await ask<{ player: string | null; rows: Row[] }>(
+				`/api/board?pace=${pace}&span=${span}`
 			);
-			if (asked === this.#asked) Object.assign(this, board);
+			if (asked !== this.#asked) return;
+			this.#is(board.player);
+			this.rows = board.rows;
 		} catch (problem) {
 			if (asked === this.#asked) this.problem = (problem as Error).message;
 		}
@@ -85,7 +107,8 @@ class Board {
 		this.#last = null;
 		this.standing = { is: ranked ? 'checking' : 'unchecked' };
 		if (!ranked) return;
-		this.player = ranked.player ?? this.player;
+		// The run may have been handed out before its player signed in or out here.
+		if (!this.#who) this.player = ranked.player;
 		const mine = this.standing;
 		const checked = await finish(ranked, run);
 		if (this.standing !== mine) return; // another run has ended since
@@ -99,6 +122,7 @@ class Board {
 		const last = this.#last;
 		if (!last || this.standing.is === 'saving') return;
 		const mine: Standing = (this.standing = { is: 'saving' });
+		const who = this.#who;
 		let next: Standing;
 		try {
 			const token = await prove('save');
@@ -111,12 +135,16 @@ class Board {
 			);
 			if ('held' in saved) next = { is: 'held' };
 			else {
-				const { name, ...place } = saved;
-				this.player = name;
-				next = { is: 'shown', ...place };
+				if (who === this.#who) this.player = saved.name;
+				next = { is: 'shown', ...saved };
 			}
 		} catch (problem) {
 			next = { is: 'failed', problem: (problem as Error).message };
+			if (problem instanceof Refused && problem.status === 401) {
+				// Signed out in the meantime, maybe in another tab. The run is still there to save.
+				if (who === this.#who) this.#is(null);
+				next = { is: 'checked' };
+			}
 		}
 		if (this.standing === mine) this.standing = next;
 	}
@@ -183,7 +211,7 @@ class Board {
 		this.busy = true;
 		this.problem = '';
 		try {
-			this.player = (await how()).name;
+			this.#is((await how()).name);
 			return true;
 		} catch (problem) {
 			const { name, message } = problem as Error;
@@ -204,8 +232,8 @@ class Board {
 	async leave() {
 		try {
 			await ask('/api/leave', {});
-			this.player = null;
-			await this.read(this.pace);
+			this.#is(null);
+			await this.read();
 		} catch (problem) {
 			this.problem = (problem as Error).message;
 		}
