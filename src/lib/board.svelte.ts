@@ -4,6 +4,7 @@
 import { resolve } from '$app/paths';
 import type { Pace, Run } from './game/rules.ts';
 import { finish, type Ranked } from './online.ts';
+import { read, write } from './store.ts';
 import { outdated, Told, tell } from './told.ts';
 import { prove } from './turnstile.ts';
 
@@ -94,9 +95,7 @@ class Board {
 		this.rows = null;
 		this.problem = '';
 		try {
-			const board = await ask<{ player: string | null; rows: Row[] }>(
-				`/api/board?pace=${pace}&span=${span}&endless=${endless}`
-			);
+			const board = await this.#fetch();
 			if (asked !== this.#asked) return;
 			this.#is(board.player);
 			this.rows = board.rows;
@@ -105,8 +104,62 @@ class Board {
 		}
 	}
 
+	/** New scores appear by themselves. */
+	live = $state(read('live') !== false);
+	/** How the refresh the player asked for is going. */
+	fresh = $state<'' | 'Refreshing' | 'Up to date' | "Couldn't refresh">('');
+
+	setLive(on: boolean) {
+		this.live = on;
+		write('live', on);
+		if (on) void this.#refresh();
+	}
+
+	/** Reads the open board again now, and says how that went. */
+	async refresh() {
+		if (this.fresh) return;
+		this.fresh = 'Refreshing';
+		this.fresh = (await this.#refresh()) ? 'Up to date' : "Couldn't refresh";
+		setTimeout(() => (this.fresh = ''), 3000); // also keeps anyone from asking too often
+	}
+
+	/** Keeps the board that's open up to date. Returns what stops it. */
+	watch() {
+		const look = () => document.hidden || void this.#refresh();
+		const timer = setInterval(look, 30_000);
+		document.addEventListener('visibilitychange', look);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', look);
+		};
+	}
+
+	/** Reads the same board again behind the rows. If that fails, the old rows stay. True when it worked. */
+	async #refresh() {
+		if (!this.rows || this.busy) return false;
+		const [asked, who] = [this.#asked, this.#who];
+		const board = await this.#fetch().catch(() => null);
+		if (!board) return false;
+		// The player has moved on to another board, or signed in or out, and that read its own.
+		if (asked !== this.#asked || who !== this.#who) return true;
+		if (board.player !== this.player) this.#is(board.player);
+		this.rows = board.rows;
+		return true;
+	}
+
+	#fetch = () =>
+		ask<{ player: string | null; rows: Row[] }>(
+			`/api/board?pace=${this.pace}&span=${this.span}&endless=${this.endless}`
+		);
+
+	/** Settles once the run that ended last is checked and saved, or can't be. */
+	sent: Promise<void> = Promise.resolve();
+
 	/** Has the run that just ended checked, and shown if its player is signed in. */
-	async stand(ranked: Ranked | null, run: Run) {
+	stand = (ranked: Ranked | null, run: Run) => (this.sent = this.#stand(ranked, run));
+	save = () => (this.sent = this.#save());
+
+	async #stand(ranked: Ranked | null, run: Run) {
 		this.#last = null;
 		this.standing = { is: ranked ? 'checking' : 'unchecked' };
 		if (!ranked) {
@@ -126,10 +179,10 @@ class Board {
 		}
 		this.#last = ranked;
 		this.standing = { is: 'checked' };
-		if (this.player) await this.save();
+		if (this.player) await this.#save();
 	}
 
-	async save() {
+	async #save() {
 		const last = this.#last;
 		if (!last || this.standing.is === 'saving') return;
 		const mine: Standing = (this.standing = { is: 'saving' });

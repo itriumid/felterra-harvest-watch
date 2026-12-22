@@ -143,6 +143,39 @@ test('a page older than the game says so, and renews itself at the menu', async 
 	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toBeVisible();
 });
 
+test('a page older than the game waits for its last run to be saved', async ({ page }) => {
+	await hurry(page);
+	await passBotCheck(page);
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: { ...(await handOut(minutesAgo(20))), player: 'Tompel' } })
+	);
+	await page.route('**/api/results', (route) => route.fulfill({ json: { score: 0 } }));
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/board', async (route) => {
+		await held;
+		await route.fulfill({ json: { place: 1, best: 10, name: 'Tompel' } });
+	});
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'play' }).click();
+	let asked = 0;
+	await page.route('**/_app/version.json', (route) => {
+		asked++;
+		return route.fulfill({ json: { version: 'new' } });
+	});
+	const saving = page.waitForRequest('**/api/board');
+	await lose(page);
+	await saving;
+	let loads = 0;
+	page.on('load', () => loads++);
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	await expect.poll(() => asked).toBeGreaterThan(0);
+	await page.waitForTimeout(300);
+	expect(loads).toBe(0);
+	answer();
+	await expect.poll(() => loads).toBe(1);
+});
+
 test("a problem that isn't ours is never shown word for word", async ({ page }) => {
 	await hurry(page);
 	await page.route('**/api/runs', async (route) =>

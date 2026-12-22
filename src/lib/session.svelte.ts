@@ -166,7 +166,9 @@ class Session {
 	/** Reloads a page older than the game, while nothing is being played and nothing can be lost. */
 	async #renew() {
 		const shown = this.#shown + 1; // the menu, about to be shown
-		if ((await outdated()) && this.#shown === shown) location.reload();
+		if (!(await outdated())) return;
+		await board.sent; // the last run may still be on its way to the board
+		if (this.#shown === shown) location.reload();
 	}
 
 	choosePace(pace: Pace) {

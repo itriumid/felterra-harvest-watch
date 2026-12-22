@@ -14,6 +14,7 @@
 		['dawn', 'Until dawn'],
 		['endless', 'Endless']
 	] as const;
+	$effect(() => (board.live ? board.watch() : undefined));
 	const ever = $derived(board.span === 'ever');
 </script>
 
@@ -67,6 +68,24 @@
 			</table>
 		</div>
 	{/if}
+	{#if board.rows}
+		<p class="fresh">
+			<button
+				type="button"
+				class="link"
+				role="switch"
+				aria-checked={board.live}
+				aria-label="Live updates"
+				onclick={() => board.setLive(!board.live)}
+			>
+				Live updates: {board.live ? 'on' : 'off'}
+			</button>
+			<button type="button" class="link" aria-label="Refresh" onclick={() => board.refresh()}>
+				{board.fresh || 'Refresh'}
+			</button>
+			<span class="said" role="status">{board.fresh}</span>
+		</p>
+	{/if}
 	<p class="how">
 		{ever
 			? 'Your best run on any night counts.'
@@ -109,6 +128,19 @@
 			overflow: visible;
 		}
 	}
+	.fresh {
+		display: flex;
+		justify-content: center;
+		gap: 1.5rem;
+	}
+	/* The button shows it. This is for screen readers. */
+	.said {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
@@ -142,7 +174,7 @@
 	}
 	@media (max-width: 40rem) and (min-height: 30rem) {
 		.rows {
-			max-height: 36vh;
+			max-height: 30vh;
 		}
 	}
 	@media (max-width: 40rem) {

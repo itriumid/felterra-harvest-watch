@@ -72,8 +72,11 @@ export function check(
 ): Run | Refusal {
 	if (ticket.rules !== RULES) return 'the rules have changed';
 	if (now - ticket.began > LASTS) return 'the ticket is too old';
+	// The last letter alone can show it, before anything is played.
+	const played = now - ticket.began + SLACK;
+	if (((log.at(-1)?.[0] ?? 0) / TICKS) * 1000 > played) return 'the run was faster than time';
 	const run = replay(makeNight(ticket.seed, taleOf(ticket.night)), pace, log, endless);
 	if (run?.phase !== 'over') return "the recording doesn't play";
-	if ((run.tick / TICKS) * 1000 > now - ticket.began + SLACK) return 'the run was faster than time';
+	if ((run.tick / TICKS) * 1000 > played) return 'the run was faster than time';
 	return run;
 }

@@ -48,7 +48,7 @@ test('the same letters score what they always did, or RULES has gone up', () => 
 	);
 	assert.deepEqual(
 		{ rules: RULES, scores },
-		{ rules: 2, scores: [49650, 80345, 122715, 74245, 57330, 82435] }
+		{ rules: 3, scores: [66765, 64240, 79130, 67265, 58845, 71445] }
 	);
 });
 
@@ -110,6 +110,7 @@ test('the flock takes no rice, breaks no chain, and leaves', () => {
 	run.guests[0].word = 'owl'; // it doesn't follow
 	say(run, 'owl');
 	assert.equal(run.links, 5);
+	assert.deepEqual(run.chain, ['reed'], 'a word with d still carries it on');
 	assert.equal(run.score, 30, 'it pays only for itself');
 	while (!run.guests.length) step(run);
 	run.guests[0].word = 'reef'; // this does, after "her"
@@ -121,6 +122,28 @@ test('the flock takes no rice, breaks no chain, and leaves', () => {
 	assert.equal(run.phase, 'charm');
 	assert.equal(run.sacks, SACKS);
 	assert.equal(run.links, 6);
+});
+
+test('every charm is offered before any comes back, whatever is chosen', () => {
+	for (let path = 0; path < 3 ** CHARM_AFTER.length; path++) {
+		const run = newRun(makeNight(path), 'keyboard', true);
+		const seen = new Set<Charm>();
+		let before: Charm[] = [];
+		for (let stop = 0; stop < CHARM_AFTER.length; stop++) {
+			run.phase = 'charm';
+			const cards = offered(run);
+			assert.equal(new Set(cards).size, 3);
+			for (const charm of cards) {
+				assert.ok(!run.charms.includes(charm));
+				if (stop < 3) assert.ok(!seen.has(charm));
+				assert.ok(!before.includes(charm), 'the same card twice in a row');
+			}
+			for (const charm of cards) seen.add(charm);
+			before = cards;
+			choose(run, cards[Math.floor(path / 3 ** stop) % 3]);
+			if (stop === 3) assert.equal(seen.size, run.night.offers.length);
+		}
+	}
 });
 
 test('an endless telling goes on past dawn, and ends with the rice', () => {

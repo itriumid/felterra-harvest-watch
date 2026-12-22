@@ -365,3 +365,38 @@ test('a player far below the top hundred still sees their place', async ({ page 
 		.evaluate((one) => Math.max(one.scrollWidth - one.clientWidth, 0));
 	expect(spill).toBeLessThanOrEqual(1);
 });
+
+test('an open board brings new scores by itself', async ({ page }) => {
+	await page.clock.install();
+	let [score, works] = [1200, true];
+	await page.route('**/api/board*', (route) => {
+		const rows = [{ place: 1, name: 'Tompel', score, longest: 5, you: false }];
+		// Not JSON, so it can't be read.
+		return route.fulfill(works ? { json: { night: 1, player: null, rows } } : { body: '<html>' });
+	});
+	await open(page);
+	await page.getByRole('button', { name: 'board' }).click();
+	await expect(page.getByRole('cell', { name: '1,200' })).toBeVisible();
+	score = 3400;
+	await page.clock.runFor(31_000);
+	await expect(page.getByRole('cell', { name: '3,400' })).toBeVisible();
+	// Switched off, it only changes when asked, and that's remembered.
+	const live = page.getByRole('switch', { name: 'Live updates' });
+	await live.click();
+	await expect(live).toHaveAttribute('aria-checked', 'false');
+	score = 5600;
+	await page.clock.runFor(61_000);
+	await expect(page.getByRole('cell', { name: '3,400' })).toBeVisible();
+	await page.getByRole('button', { name: 'Refresh' }).click();
+	await expect(page.getByRole('cell', { name: '5,600' })).toBeVisible();
+	await expect(page.locator('.said')).toHaveText('Up to date');
+	await page.reload();
+	await page.getByRole('button', { name: 'board' }).click();
+	await expect(live).toHaveAttribute('aria-checked', 'false');
+	await live.click();
+	// A failure is nobody's concern while there's something to show.
+	works = false;
+	await page.clock.runFor(31_000);
+	await expect(page.getByRole('cell', { name: '5,600' })).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});

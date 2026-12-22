@@ -71,7 +71,7 @@ export interface Run {
  * Goes up by one whenever the same letters could score differently: a change here, in the words, or in
  * how a night is made. The server refuses runs played by other rules. A test notices a missed one.
  */
-export const RULES = 2;
+export const RULES = 3;
 export const TICKS = 60;
 /** The way a guest walks: from FAR, where they come in, down to 0, the granary's door. */
 export const FAR = 1000;
@@ -249,7 +249,8 @@ function finish(run: Run, guest: Guest) {
 	const added = spared ? 0 : weight(run, guest);
 	run.links += added;
 	if (before && added) run.hush = HUSH;
-	run.chain.push(word);
+	// A spared word isn't part of the chain, so the letter it needs next stays the same.
+	if (!spared) run.chain.push(word);
 	run.longest = Math.max(run.longest, run.links);
 	// A stumble on the way halves the word, but doesn't break the chain.
 	const halved = run.sloppy && !has(run, 'drum');
@@ -303,8 +304,12 @@ function seat(run: Run, guest: Guest) {
 export function offered({ night, charms }: Run) {
 	const first = charms.length * 3;
 	if (first + 3 <= night.offers.length) return night.offers.slice(first, first + 3);
-	const left = night.offers.filter((charm) => !charms.includes(charm));
-	return left.slice((charms.length % 2) * 3, (charms.length % 2) * 3 + 3);
+	const seen = Math.floor(night.offers.length / 3) * 3;
+	const left = [...night.offers.slice(seen), ...night.offers.slice(0, seen)].filter(
+		(charm) => !charms.includes(charm)
+	);
+	// The last time brings those the time before left out.
+	return charms.length * 3 === seen ? left.slice(0, 3) : left.slice(-3);
 }
 
 export function choose(run: Run, charm: Charm) {
