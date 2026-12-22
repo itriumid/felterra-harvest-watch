@@ -33,3 +33,9 @@ Around it:
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
 - `src/lib/components/`: the screens
 - `src/routes/+page.svelte`: the page, and the keyboard
+
+## License
+
+The code is free software under the [GNU General Public License, version 3](LICENSE). Plus Jakarta Sans, the typeface, is under the [SIL Open Font License](docs/style/jakarta-license.txt).
+
+Made by [Itrium](https://itrium.id).
