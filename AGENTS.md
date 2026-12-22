@@ -110,6 +110,8 @@ it: `pnpm build && npx wrangler deploy` does.
 - **The night and its tale are only named during a run,** never on the menu.
 - **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts` and
   `charms.ts` easy to replace whole.
+- **Cloudflare must not add its analytics.** `_headers` sends `Cache-Control: … no-transform`;
+  `src/headers.test.ts` guards it.
 - **Inline styles and `data:` URLs are blocked** by the Content-Security-Policy in `vite.config.ts`.
   Keep `build.assetsInlineLimit: 0`.
 - **SvelteKit 3:** configuration is passed to `sveltekit()` in `vite.config.ts` (there's no
