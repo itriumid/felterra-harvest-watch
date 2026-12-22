@@ -74,9 +74,12 @@ test('a word scores, and a pause stops everything', async ({ page, isMobile }) =
 	await expect(page.getByText(TALES[0].title)).toBeVisible();
 	const { word } = night.scenes[0][0];
 	const score = page.locator('.count b');
-	await page.waitForTimeout(3500);
-	await say(page, word, isMobile);
-	await expect(score).toHaveText(String(word.length * 10));
+	// Letters typed before the first guest walks in do nothing, and on a slow machine that takes a
+	// while: the game slows down there instead of skipping ahead.
+	await expect(async () => {
+		await say(page, word, isMobile);
+		await expect(score).toHaveText(String(word.length * 10), { timeout: 250 });
+	}).toPass({ timeout: 20_000 });
 	await press(page, 'Pause and menu', isMobile);
 	await expect(page.getByRole('heading', { name: 'The lamp is waiting' })).toBeVisible();
 	await press(page, 'Carry on', isMobile);
