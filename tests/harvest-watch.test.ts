@@ -46,6 +46,7 @@ test('the title names the game, and no night', async ({ page }) => {
 	await open(page);
 	await expect(heading(page)).toBeVisible();
 	await expect(page.getByText('New here?')).toBeVisible();
+	await expect(page.getByText('A Felterra game by Itrium')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Itrium' })).toBeVisible();
 	await expect(page.getByText(/Night \d/)).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'records' })).toHaveCount(0);
@@ -91,6 +92,37 @@ test('a word scores, and a pause stops everything', async ({ page, isMobile }) =
 	await expect(page.getByText(/Night \d/)).toHaveCount(0);
 });
 
+test('the stage is lit while the game loads, and the menu waits until it answers', async ({
+	page
+}) => {
+	let arrive = () => {};
+	const held = new Promise<void>((resolve) => (arrive = resolve));
+	await page.route(/\.(js|woff2?)$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.goto('/harvest-watch?seed=1&night=1', { waitUntil: 'commit' });
+	await expect(heading(page)).toBeVisible();
+	await expect(page.getByRole('status')).toContainText('Lighting the lamp');
+	await expect(page.getByRole('button', { name: 'play' })).toBeHidden();
+	await expect(page.locator('canvas[data-stage]')).toHaveCSS('background-image', /radial-gradient/);
+	arrive();
+	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
+	await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('the game starts before its typefaces arrive', async ({ page }) => {
+	await page.route(/\.woff2?$/, () => {}); // never answered
+	await page.goto('/harvest-watch?seed=1&night=1', { waitUntil: 'commit' });
+	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
+	const sky = () =>
+		page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
+			const middle = one.getContext('2d')!.getImageData(one.width / 2, one.height / 4, 1, 1);
+			return middle.data[0];
+		});
+	await expect.poll(sky).toBeGreaterThan(200);
+});
+
 test('the game starts without its title typeface', async ({ page, isMobile }) => {
 	// A file that isn't a font. A missing one would log an error, which fails every test here.
 	await page.route(/skranji.*woff/, (route) => route.fulfill({ body: 'not a font' }));
@@ -126,6 +158,24 @@ test('a card can be tapped', async ({ page, isMobile }) => {
 	await open(page, `?seed=1&auto=40&from=99999&charm${isMobile ? '&touch' : ''}`);
 	const card = page.locator('.offer').nth(2);
 	await (isMobile ? card.tap() : card.click());
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'Only thumbs type where the cards come up');
+	await open(page, '?seed=1&auto=40&from=99999&charm&touch');
+	const card = page.locator('.offer').nth(2);
+	await expect(card).toBeVisible();
+	const { x, y, width, height } = (await card.boundingBox())!;
+	for (let tap = 0; tap < 4; tap++) {
+		await page.touchscreen.tap(x + width / 2, y + height / 2);
+		await page.waitForTimeout(150);
+	}
+	await expect(page.locator('.taken')).toHaveCount(0);
+	await expect(page.locator('.offer')).toHaveCount(3);
+	// Once they rest, the same tap chooses it.
+	await expect(page.locator('.guarded')).toHaveCount(0);
+	await page.touchscreen.tap(x + width / 2, y + height / 2);
 	await expect(panel(page)).toHaveCount(0);
 });
 

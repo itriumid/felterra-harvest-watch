@@ -19,7 +19,7 @@
 	}
 </script>
 
-<Panel tone={ending.dawn ? 'lit' : 'dark'}>
+<Panel tone={ending.dawn ? 'lit' : 'dark'} interrupts>
 	<h2>{ending.dawn ? 'The story held until dawn' : 'The granary is empty'}</h2>
 	<p>
 		{ending.dawn

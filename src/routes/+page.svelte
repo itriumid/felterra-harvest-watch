@@ -85,12 +85,31 @@
 	main {
 		position: relative;
 		min-height: 0;
+		container-type: size;
 	}
+	/* The evening sky from stage.ts, in the same place, so there's a lit stage before the game has
+	   loaded and the drawing takes over without a jump. */
 	canvas {
 		display: block;
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
+		--crowd: min(8.54cqw, 16.42cqh);
+		background:
+			linear-gradient(to top, var(--night) var(--crowd), transparent 0),
+			radial-gradient(
+				circle max(60cqw, 95cqh) at 50% 24%,
+				#fff0c4,
+				#fcd88f 24%,
+				#e99a4e 56%,
+				#a44a35 86%,
+				#5c2630
+			);
+	}
+	@container (max-aspect-ratio: 1.15) {
+		canvas {
+			--crowd: 13.34cqw;
+		}
 	}
 </style>

@@ -27,7 +27,7 @@
 		{#if session.telling}
 			<b>Night {session.number}</b> <span>{session.tale}</span>
 		{:else if session.screen === 'title'}
-			A game by <a href="https://itrium.id">Itrium</a>
+			A Felterra game by <a href="https://itrium.id">Itrium</a>
 		{/if}
 	</p>
 	{#if session.telling || session.screen === 'lesson'}

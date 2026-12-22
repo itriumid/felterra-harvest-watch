@@ -19,8 +19,8 @@ import { seeded, type Kind } from './nights.ts';
 const CREAM = '#fff3dc';
 const GOLD = '#ffc04d';
 /** The typeface for words, and the one for the title and the scores. As in `app.css`. */
-export const WORDS = '"Atkinson Hyperlegible Next Variable"';
-export const CARVED = 'Skranji';
+const WORDS = '"Atkinson Hyperlegible Next Variable"';
+const CARVED = 'Skranji';
 // The lamp's light through the night, from its middle out. The last is dawn.
 const SKIES = [
 	['#fff0c4', '#fcd88f', '#e99a4e', '#a44a35', '#5c2630'],
@@ -138,6 +138,9 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		// Mid-resize a page can have no size at all: keep the last one until it does.
 		if (clientWidth < 2 || clientHeight < 2) return;
 		const density = Math.min(2, devicePixelRatio || 1);
+		const pixels = [clientWidth, clientHeight].map((side) => Math.round(side * density));
+		// Setting a canvas's size empties it, even to the size it has, and that would show for a frame.
+		if (view.width && canvas.width === pixels[0] && canvas.height === pixels[1]) return;
 		const tall = clientWidth < clientHeight * 1.15;
 		const unit = tall ? clientWidth / 780 : Math.min(clientWidth / 1500, clientHeight / 780);
 		const [width, height] = [clientWidth / unit, clientHeight / unit];
@@ -157,8 +160,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			door: tall ? 190 : 270,
 			legible: 16 / unit // no word is ever smaller than 16 pixels
 		};
-		canvas.width = Math.round(clientWidth * density);
-		canvas.height = Math.round(clientHeight * density);
+		[canvas.width, canvas.height] = pixels;
 		backdrop = null;
 	}
 	const observer = new ResizeObserver(measure);

@@ -7,20 +7,26 @@
 
 <Panel tone="bare">
 	<h1>Harvest<br />Watch</h1>
-	<nav aria-label="Menu">
+	<nav aria-label="Menu" class={{ waiting: !session.ready }}>
+		{#if !session.ready}
+			<p class="wait" role="status">
+				Lighting the lamp
+				<span aria-hidden="true"><i></i><i></i><i></i></span>
+			</p>
+		{/if}
 		<!-- A menu entry is a word, like everything else here: type it, tap it, or walk to it. -->
 		{#each session.words as word, index (word)}
 			<button
 				type="button"
 				class={['entry', { main: !index }]}
 				onclick={() => session.pick(word)}
-				{@attach index ? undefined : focused}
+				{@attach index || !session.ready ? undefined : focused}
 			>
 				<Word {word} />
 			</button>
 		{/each}
 	</nav>
-	<p>
+	<p class={{ waiting: !session.ready }}>
 		{#if !session.learned}
 			New here? Start with <b>learn</b>.
 		{:else if session.best}
@@ -31,7 +37,7 @@
 			Tap a word to choose it
 		{/if}
 	</p>
-	<fieldset>
+	<fieldset class={{ waiting: !session.ready }}>
 		<legend>How you'll type</legend>
 		{#each [['keyboard', 'Keyboard'], ['touch', 'Touch']] as const as [pace, name] (pace)}
 			<label>
@@ -53,7 +59,59 @@
 		white-space: nowrap;
 		font: 400 clamp(3.25rem, min(9vw, 14vh), 7rem) / 0.95 var(--carved);
 	}
+	/* Room is kept for what can't be used yet, so the title doesn't move when it comes. */
+	.waiting {
+		visibility: hidden;
+	}
+	/* Most visits are ready sooner than this shows. */
+	.wait {
+		visibility: visible;
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 0.9rem;
+		margin: 0;
+		color: var(--ink);
+		animation: come 0.4s 0.5s both;
+	}
+	/* Three grains of rice, lit in turn. */
+	.wait span {
+		display: flex;
+		gap: 0.7rem;
+	}
+	i {
+		width: 0.6rem;
+		height: 1.15rem;
+		border-radius: 60% 60% 50% 50% / 75% 75% 35% 35%;
+		rotate: 18deg;
+		background: var(--ink);
+		animation: glow 1.2s infinite ease-in-out;
+	}
+	i:nth-child(2) {
+		animation-delay: 0.2s;
+	}
+	i:nth-child(3) {
+		animation-delay: 0.4s;
+	}
+	@keyframes come {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes glow {
+		30% {
+			background: var(--cream);
+			translate: 0 -0.35rem;
+		}
+		60% {
+			background: var(--ink);
+			translate: 0;
+		}
+	}
 	nav {
+		position: relative;
 		display: grid;
 		justify-items: center;
 		gap: 0.9rem;
@@ -147,6 +205,9 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		i {
+			animation: none;
+		}
 		.entry {
 			transition: none;
 		}

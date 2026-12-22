@@ -1,8 +1,8 @@
-# Harvest Watch
+# Felterra: Harvest Watch
 
 A browser typing game: tell the Elder's story, word by word, and the hungry animals sit down to listen instead of taking the rice. Start each word with the last letter of the one before to grow a chain.
 
-This is a local prototype. The idea is in [docs/concept.md](docs/concept.md), and how it goes online is in [docs/plan.md](docs/plan.md).
+The idea is in [docs/concept.md](docs/concept.md), and how it goes online is in [docs/plan.md](docs/plan.md).
 
 ## Play
 

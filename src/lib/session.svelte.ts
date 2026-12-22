@@ -16,7 +16,7 @@ import {
 } from './game/rules.ts';
 import type { Charm, Pace, Run } from './game/rules.ts';
 import { makeNight, TALES, type Night } from './game/nights.ts';
-import { CARVED, makeStage, WORDS, type Before, type Stage } from './game/stage.ts';
+import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
 
 export type Screen = 'title' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
@@ -53,6 +53,8 @@ export const LESSON_STEPS = LESSON.length;
 
 class Session {
 	screen = $state<Screen>('title');
+	/** The stage is lit and the menu answers. Until then the page is only a picture of itself. */
+	ready = $state(false);
 	pace = $state<Pace>('keyboard');
 	/** Which evening it is, and so which tale. */
 	number = $state(1);
@@ -116,15 +118,11 @@ class Session {
 				seen: this.screen === 'play' || this.screen === 'lesson'
 			});
 		};
-		// The stage measures words as it draws them, so it waits for the letters. If they can't be had,
-		// the game starts with the browser's own.
-		Promise.allSettled([
-			document.fonts.load(`600 32px ${WORDS}`),
-			document.fonts.load(`32px ${CARVED}`)
-		]).then(() => {
-			request = requestAnimationFrame(frame);
-			if (this.#flags.has('auto')) this.#playItself();
-		});
+		// The first picture is drawn at once, so the canvas is never seen empty. It doesn't wait for the
+		// typefaces: words are measured on every frame, so they settle when their letters arrive.
+		frame(last);
+		this.ready = true;
+		if (this.#flags.has('auto')) this.#playItself();
 		return () => {
 			cancelAnimationFrame(request);
 			stage.close();

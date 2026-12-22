@@ -6,7 +6,7 @@
 	import Word from './Word.svelte';
 </script>
 
-<Panel>
+<Panel interrupts>
 	<h2>The Elder lends you something</h2>
 	<p class="how">
 		{session.pace === 'touch' ? 'Tap the one you want.' : 'Type its word, or click it.'}

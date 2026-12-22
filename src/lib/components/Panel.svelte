@@ -1,12 +1,40 @@
 <!-- Whatever is said over the stage: menus, cards, the pause and the ending. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { session } from '#lib/session.svelte.js';
 
-	const { tone = 'lit', children }: { tone?: 'lit' | 'dark' | 'bare'; children: Snippet } =
-		$props();
+	interface Props {
+		tone?: 'lit' | 'dark' | 'bare';
+		/** It cuts into typing, and its buttons come up where the letters were. */
+		interrupts?: boolean;
+		children: Snippet;
+	}
+	const { tone = 'lit', interrupts = false, children }: Props = $props();
+
+	let settled = $state(false);
+	const guarded = $derived(interrupts && session.pace === 'touch' && !settled);
+
+	/** Waits for thumbs that are still typing: a moment at least, and longer while they go on. */
+	function settle() {
+		const opened = performance.now();
+		let timer = setTimeout(() => (settled = true), 900);
+		const again = () => {
+			const since = performance.now() - opened;
+			if (settled || since > 2000) return; // by then it's meant
+			clearTimeout(timer);
+			timer = setTimeout(() => (settled = true), Math.max(900 - since, 500));
+		};
+		addEventListener('pointerdown', again);
+		return () => {
+			clearTimeout(timer);
+			removeEventListener('pointerdown', again);
+		};
+	}
 </script>
 
-<section class={['panel', tone]} aria-live="polite">{@render children()}</section>
+<section class={['panel', tone, { guarded }]} aria-live="polite" {@attach settle}>
+	{@render children()}
+</section>
 
 <style>
 	.panel {
@@ -31,6 +59,12 @@
 		font-size: 1.125rem;
 		font-weight: 600;
 		text-wrap: pretty;
+	}
+	.guarded {
+		pointer-events: none;
+	}
+	.guarded :global(button) {
+		opacity: 0.45;
 	}
 	.panel :global(.how) {
 		font-size: 1rem;
