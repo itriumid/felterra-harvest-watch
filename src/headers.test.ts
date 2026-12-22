@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 describe('_headers', () => {
 	const everyPage = readFileSync('_headers', 'utf8')
 		.split(/\n(?=\S)/)
-		.find((block) => block.startsWith('/*'));
+		.find((block) => block.split('\n')[0].trim() === '/*');
 
 	it('keeps Cloudflare from changing pages, so it cannot add its analytics', () => {
 		expect(everyPage).toBeDefined();
@@ -15,6 +15,7 @@ describe('_headers', () => {
 	});
 
 	it('still asks browsers to check for a newer page every time', () => {
+		expect(everyPage).toMatch(/^\s+Cache-Control:.*\bmax-age=0\b/m);
 		expect(everyPage).toMatch(/^\s+Cache-Control:.*\bmust-revalidate\b/m);
 	});
 });
