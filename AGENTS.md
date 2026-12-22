@@ -82,8 +82,8 @@ conventions above.
 
 Harvest Watch, a browser typing game with word chains: tell the story word by word, and the hungry
 animals sit down to listen instead of taking the rice. SvelteKit 3 with TypeScript and plain CSS,
-prerendered, built for Cloudflare Workers. It will live at
-play.itrium.id/harvest-watch, but isn't deployed yet.
+prerendered, served from Cloudflare Workers at play.itrium.id/harvest-watch. Merging doesn't deploy
+it: `pnpm build && npx wrangler deploy` does.
 
 `docs/concept.md` describes the game and its art direction, `docs/plan.md` the way online, and
 `README.md` where everything is. Read them before changing the design.
@@ -110,6 +110,8 @@ play.itrium.id/harvest-watch, but isn't deployed yet.
 - **The night and its tale are only named during a run,** never on the menu.
 - **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts` and
   `charms.ts` easy to replace whole.
+- **Cloudflare must not add its analytics.** `_headers` sends `Cache-Control: … no-transform`;
+  `src/headers.test.ts` guards it. `src/hooks.server.ts` does the same for error pages.
 - **Inline styles and `data:` URLs are blocked** by the Content-Security-Policy in `vite.config.ts`.
   Keep `build.assetsInlineLimit: 0`.
 - **SvelteKit 3:** configuration is passed to `sveltekit()` in `vite.config.ts` (there's no

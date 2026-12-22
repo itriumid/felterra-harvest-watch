@@ -6,7 +6,9 @@ This is a local prototype. The idea is in [docs/concept.md](docs/concept.md), an
 
 ## Play
 
-Needs Node 24 or newer, and pnpm. Run `pnpm install` once, then:
+Play it at [play.itrium.id/harvest-watch](https://play.itrium.id/harvest-watch).
+
+To run it yourself, it needs Node 24 or newer, and pnpm. Run `pnpm install` once, then:
 
 - `pnpm dev`, and open http://localhost:3939/harvest-watch
 - `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
