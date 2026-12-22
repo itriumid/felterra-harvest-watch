@@ -17,6 +17,7 @@ import {
 	CHARMS,
 	CHARM_AFTER,
 	MOST,
+	RULES,
 	type Charm,
 	type Run
 } from './rules.ts';
@@ -37,6 +38,19 @@ function withWords(...words: string[]) {
 	run.nextId = 50;
 	return run;
 }
+
+test('the same letters score what they always did, or RULES has gone up', () => {
+	// When this fails on purpose, raise RULES in rules.ts and write the new scores here.
+	const scores = [1, 2, 3].flatMap((seed) =>
+		(['keyboard', 'touch'] as const).map(
+			(pace) => play(makeNight(seed), { pace, speed: 50, habit: 'chainer', seed }).score
+		)
+	);
+	assert.deepEqual(
+		{ rules: RULES, scores },
+		{ rules: 1, scores: [9635, 9120, 13350, 13225, 13735, 14020] }
+	);
+});
 
 test('words are lowercase letters, and none is listed twice', () => {
 	const all = Object.values(WORDS).flat();

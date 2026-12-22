@@ -8,7 +8,7 @@ The idea is in [docs/concept.md](docs/concept.md), and how it goes online is in 
 
 Play it at [play.itrium.id/harvest-watch](https://play.itrium.id/harvest-watch).
 
-To run it yourself, it needs Node 24 or newer, and pnpm. Run `pnpm install` once, then:
+To run it yourself, it needs Node 24 or newer, and pnpm. Run `pnpm install` and `pnpm database` once, then:
 
 - `pnpm dev`, and open http://localhost:3939/harvest-watch
 - `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
@@ -30,9 +30,16 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 - `music.ts`: placeholder music, kept apart so a musician's work can replace it whole
 - `typists.ts`: the stand-in players
 
+The server, which hands out runs and checks them:
+
+- `src/routes/api/`: what the browser asks
+- `src/lib/server/`: tickets, and playing a recording again
+- `migrations/`: the database
+
 Around it:
 
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
+- `src/lib/online.ts`: asking the server for runs, and having them checked
 - `src/lib/components/`: the screens
 - `src/routes/+page.svelte`: the page, and the keyboard
 

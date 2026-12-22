@@ -49,6 +49,13 @@ export const TALES: Tale[] = [
 	}
 ];
 
+const FIRST_NIGHT = Date.UTC(2026, 11, 22);
+/** Which night it is at this time. A new one begins at midnight UTC, 7 in the morning in Jakarta. */
+export const nightAt = (time: number) =>
+	Math.max(1, Math.floor((time - FIRST_NIGHT) / 86_400_000) + 1);
+/** The tale told on this night. */
+export const taleOf = (night: number) => TALES[(night - 1) % TALES.length];
+
 /** A repeatable source of numbers from 0 up to 1. */
 export function seeded(seed: number) {
 	let state = seed >>> 0;

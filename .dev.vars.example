@@ -1,0 +1,2 @@
+# Copied to .dev.vars for a local server. It protects nothing: the real one is a secret on Cloudflare.
+TICKET_KEY=only-for-local-runs

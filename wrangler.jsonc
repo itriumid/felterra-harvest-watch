@@ -13,6 +13,22 @@
 	// The whole address belongs to this Worker while Harvest Watch is the only game there. A later
 	// game can claim its own path with a route, which Cloudflare checks before a custom domain.
 	"routes": [{ "pattern": "play.itrium.id", "custom_domain": true }],
+	// Checked runs. `pnpm database` makes or updates the local copy.
+	"d1_databases": [
+		{
+			"binding": "DATABASE",
+			"database_name": "itrium-game-felterra-harvest-watch",
+			"database_id": "59464c24-f12c-4617-b286-aad338a49ea8",
+			"migrations_dir": "migrations"
+		}
+	],
+	// How often one address may ask to begin or finish a run. Counted separately in each of
+	// Cloudflare's locations, so it slows a flood but isn't an exact quota.
+	"ratelimits": [
+		{ "name": "OFTEN", "namespace_id": "3901", "simple": { "limit": 20, "period": 60 } }
+	],
+	// Set with `wrangler secret put`; locally it's in `.dev.vars`, copied from `.dev.vars.example`.
+	"secrets": { "required": ["TICKET_KEY"] },
 	"workers_dev": false,
 	"preview_urls": false,
 	// No logs of visitors' requests are kept.

@@ -15,9 +15,10 @@ import {
 	wordsAMinute
 } from './game/rules.ts';
 import type { Charm, Pace, Run } from './game/rules.ts';
-import { makeNight, TALES, type Night } from './game/nights.ts';
+import { makeNight, nightAt, taleOf, type Night } from './game/nights.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
+import * as online from './online.ts';
 
 export type Screen = 'title' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
 
@@ -41,7 +42,6 @@ export interface Ending extends Result {
 	before: number;
 }
 
-const FIRST_NIGHT = Date.UTC(2026, 11, 22);
 /** The lesson: each step offers the word that carries the chain on, and one that doesn't. */
 const LESSON = [
 	{ words: ['reed'], right: 'reed' },
@@ -67,6 +67,8 @@ class Session {
 	/** The card that was just picked, while its picture gets ready to fly. */
 	taken = $state<Charm | null>(null);
 	ending = $state.raw<Ending | null>(null);
+	/** What the server says about the run that just ended. */
+	checked = $state<online.Checked>('checking');
 	lessonStep = $state(0);
 	/** The last word in the lesson ended the chain. */
 	lessonMissed = $state(false);
@@ -91,6 +93,9 @@ class Session {
 	#flags = new URLSearchParams();
 	#night: Night = makeNight(1);
 	#run: Run | null = null;
+	/** The server's ticket for this run, if it handed it out. */
+	#ranked: online.Ranked | null = null;
+	#beginning = false;
 	#stage: Stage | null = null;
 	#spare = 0; // time not yet turned into ticks
 	#typist: ((run: Run) => void) | null = null;
@@ -131,8 +136,7 @@ class Session {
 	}
 
 	menu() {
-		const tonight = Math.floor((Date.now() - FIRST_NIGHT) / 86_400_000) + 1;
-		this.number = Number(this.#flags.get('night')) || Math.max(1, tonight);
+		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
 		this.#run = null;
 		this.#shuffle();
 		this.#stage?.reset();
@@ -141,6 +145,7 @@ class Session {
 		this.best = this.#bestScore();
 		this.#show('title');
 		sound.music('hush', 0);
+		if (!this.#fixed()) online.prepare();
 	}
 
 	choosePace(pace: Pace) {
@@ -153,9 +158,19 @@ class Session {
 	}
 
 	/** Starts a fresh telling of tonight's tale. */
-	begin() {
+	async begin() {
+		if (this.#beginning) return;
+		this.#beginning = true;
 		sound.wake();
-		this.#shuffle();
+		const from = this.screen;
+		this.#ranked = this.#fixed() ? null : await online.take();
+		this.#beginning = false;
+		if (this.screen !== from) return;
+		if (this.#ranked) {
+			this.number = this.#ranked.night;
+			this.best = this.#bestScore();
+		}
+		this.#shuffle(this.#ranked?.seed);
 		this.#run = newRun(this.#night, this.pace);
 		this.tale = this.#night.tale.title;
 		this.over = false;
@@ -322,6 +337,15 @@ class Session {
 			before
 		};
 		this.#show('ending');
+		void this.#check(run);
+		if (!this.#fixed()) online.prepare();
+	}
+
+	async #check(run: Run) {
+		this.checked = this.#ranked ? 'checking' : 'unchecked';
+		if (!this.#ranked) return;
+		const checked = await online.finish(this.#ranked, run);
+		if (this.#run === run) this.checked = checked;
 	}
 
 	/** The result as text, to paste somewhere. */
@@ -359,10 +383,14 @@ class Session {
 	}
 
 	/** Other words, other guests, other charms: every run draws its own number. */
-	#shuffle() {
-		const seed = Number(this.#flags.get('seed')) || crypto.getRandomValues(new Uint32Array(1))[0];
-		this.#night = makeNight(seed, TALES[(this.number - 1) % TALES.length]);
+	#shuffle(ranked?: number) {
+		const seed =
+			ranked ?? (Number(this.#flags.get('seed')) || crypto.getRandomValues(new Uint32Array(1))[0]);
+		this.#night = makeNight(seed, taleOf(this.number));
 	}
+
+	/** Development flags choose the run themselves, so it isn't one of the server's. */
+	#fixed = () => ['seed', 'night', 'auto'].some((flag) => this.#flags.has(flag));
 
 	#bestScore = () => read<number>(`best:${this.number}:${this.pace}`) ?? 0;
 
@@ -432,7 +460,7 @@ class Session {
 		const { makeTypist } = await import('./game/typists.ts');
 		const flags = this.#flags;
 		if (flags.has('touch')) this.pace = 'touch';
-		this.begin();
+		await this.begin();
 		const run = this.#run;
 		if (!run) return;
 		const typist = makeTypist({

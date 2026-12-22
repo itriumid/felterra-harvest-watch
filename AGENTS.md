@@ -94,6 +94,13 @@ it: `pnpm build && npx wrangler deploy` does.
 - **The same number and the same keys always give the same score.** Rules count 60 ticks a second
   and draw chance only from the run's seed: never `Math.random`, `Date` or the frame rate. `replay`
   must reach the recorded score, and the tests check it.
+- **Raise `RULES` in `rules.ts`** whenever the same letters could score differently, words and tales
+  included. The server refuses runs played by other rules, and a test notices a missed one.
+- **The server decides.** `src/lib/server/` and `src/routes/api/` hand out each run's number in a
+  signed ticket and play its recording again. Never accept a score, a number or a time from the
+  browser. An address is only counted for the rate limit, never stored.
+- **The game never needs the server.** Without it a run still starts within a second; it just isn't
+  checked. `?seed`, `?night` and `?auto` never ask for one.
 - **Balance is measured.** After changing words, speeds, pay or upgrades, run `pnpm balance` and
   `pnpm balance charms`, and give the numbers before and after.
 - **The run isn't reactive.** It changes 60 times a second, so `src/lib/session.svelte.ts` keeps it
@@ -135,6 +142,7 @@ it: `pnpm build && npx wrangler deploy` does.
 | Format        | `pnpm format`       |
 | Test          | `pnpm test`         |
 | Browser tests | `pnpm test:browser` |
+| Database      | `pnpm database`     |
 | Balance       | `pnpm balance`      |
 | Build         | `pnpm build`        |
 

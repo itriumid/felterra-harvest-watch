@@ -11,7 +11,7 @@ What has to be true for people to compete fairly, and the order to build it in. 
 | Sound                | Web Audio, made in code                            | The same, until a musician's recordings replace the music |
 | Menus and pages      | SvelteKit with Svelte 5, as on itrium.id and Amber | The same                                                  |
 | Hosting              | Cloudflare Workers, serving files only             | The same, with a server                                   |
-| Data                 | This browser only                                  | Cloudflare D1, a SQLite database                          |
+| Data                 | This browser, and checked runs in Cloudflare D1    | Cloudflare D1, a SQLite database                          |
 | Bot check            | None                                               | Cloudflare Turnstile, plus our own checks                 |
 | Tests                | Vitest for the rules, Playwright for the page      | The same, and the server's own                            |
 
@@ -21,7 +21,7 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 
 ## A ranked run
 
-1. **Begin.** The browser asks to start. The server draws a random number for this run, and answers with it and a signed ticket: who, which number, keyboard or touch, and when it started. The words, guests and charms all come from that number.
+1. **Begin.** The browser asks to start. The server draws a random number for this run, and answers with it and a signed ticket: which night, which number and when it was handed out. Whether it was played with a keyboard or by touch comes with the recording; the server can't tell either way. The words, guests and charms all come from that number.
 2. **Play.** Everything happens in the browser. The connection can drop without spoiling the run.
 3. **Finish.** The browser sends the ticket and the recording: every letter and when it was typed, about 6 KB. It doesn't send a score, because the server works that out.
 4. **Check.** The server plays the recording again, checks the clock and the rhythm, and holds the result for a day.
@@ -55,7 +55,7 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 - The server keeps a random player number, the name, public keys, and a hashed recovery code. No email address.
 - Every page that asks for the passkey is checked against a list of our own addresses.
 - It starts as a separate module with its own tables inside this game. It becomes its own service when a second game needs it, and not before.
-- **To prove first:** the usual library, SimpleWebAuthn, doesn't list Cloudflare Workers as supported. Try it there before building on it.
+- SimpleWebAuthn doesn't list Cloudflare Workers as supported, but version 14.2 makes and checks passkeys in Cloudflare's local runtime, and refuses a spoiled signature.
 
 ## Data
 
@@ -68,12 +68,12 @@ Names are checked against a list of blocked words, and can be reported.
 
 ## Cost
 
-It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000 database rows written a day, and Turnstile is free. The tightest limit is 10 ms of processor time a request. Replaying a run takes about 0.5 ms on a fast laptop, 1.6 ms at worst. That must be measured again on Cloudflare itself. The paid plan starts at 5 US dollars a month.
+It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000 database rows written a day, and Turnstile is free. The tightest limit is 10 ms of processor time a request. Replaying a run takes about 0.4 ms in Cloudflare's runtime on a fast laptop, 0.7 ms at worst. That must be measured again on Cloudflare itself. The paid plan starts at 5 US dollars a month.
 
 ## Order of work
 
 1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
-2. **Online without a board.** The server hands out runs and checks them. Friends play it.
+2. **Online without a board.** Built: the server hands out runs and checks them. Still to do: make its database and key on Cloudflare, deploy it, and measure the replay there.
 3. **The board.** Passkeys, names, Turnstile, tonight's board for keyboard and for touch.
 4. **Looking after it.** Held results, reports, removing players, a weekly board.
 5. **Indonesian.** Its own words, balance and board.
