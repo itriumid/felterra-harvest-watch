@@ -105,6 +105,11 @@ it: `pnpm build && npx wrangler deploy` does.
   Renaming one loses people's scores.
 - **The game has its own colors,** in `src/app.css`, not Itrium's pink. Gold marks the chain and
   whatever is chosen; menu entries and cards fill with gold instead of showing an outline.
+- **The stage is lit before the game loads.** The canvas's background in `+page.svelte` repeats the
+  first sky in `stage.ts`; change them together. Typefaces aren't preloaded: measured on slow
+  connections, that made the game itself arrive later.
+- **Panels that cut into typing wait for thumbs to rest** (`interrupts` in `Panel.svelte`), because
+  their buttons come up where the letters were.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.
 - **The night and its tale are only named during a run,** never on the menu.
