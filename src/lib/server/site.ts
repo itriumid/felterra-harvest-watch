@@ -11,7 +11,7 @@ export interface Site {
 
 /** The only addresses that may ask for a passkey. Cloudflare only ever answers for the first. */
 const SITES: Record<string, Site> = {
-	'play.itrium.id': { passkeys: 'itrium.id', sitekey: 'to-be-made' },
+	'play.itrium.id': { passkeys: 'itrium.id', sitekey: '0x4AAAAAAG78esmh6A8rJte2' },
 	localhost: { passkeys: 'localhost', sitekey: '1x00000000000000000000AA', rehearsal: true }
 };
 
