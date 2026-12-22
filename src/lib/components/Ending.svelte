@@ -9,13 +9,6 @@
 	let copied = $state('Copy result');
 
 	const count = (value: number) => value.toLocaleString('en-US');
-	const comparison = $derived.by(() => {
-		if (ending.score <= ending.before) return `Your best is ${count(ending.before)}.`;
-		return ending.before
-			? `Your best yet. It was ${count(ending.before)}.`
-			: 'Your first score on this night.';
-	});
-
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(session.summary());
@@ -33,19 +26,27 @@
 			? ending.closing
 			: 'The story stopped before the night did. Everyone went home, some of them with rice.'}
 	</p>
-	<div class="total">{count(ending.score)}</div>
-	<p class="how">{comparison}</p>
+	<div class="total number">{count(ending.score)}</div>
+	<p class="how">
+		{#if ending.score <= ending.before}
+			Your best is <span class="number">{count(ending.before)}</span>.
+		{:else if ending.before}
+			Your best yet. It was <span class="number">{count(ending.before)}</span>.
+		{:else}
+			Your first score on this night.
+		{/if}
+	</p>
 	<dl>
 		<dt>Longest chain</dt>
-		<dd>{ending.longest}</dd>
+		<dd class="number">{ending.longest}</dd>
 		<dt>Listeners</dt>
-		<dd>{ending.listeners}</dd>
+		<dd class="number">{ending.listeners}</dd>
 		<dt>Sacks left</dt>
-		<dd>{ending.sacks}</dd>
+		<dd class="number">{ending.sacks}</dd>
 		<dt>Words a minute</dt>
-		<dd>{ending.words}</dd>
+		<dd class="number">{ending.words}</dd>
 		<dt>Accuracy</dt>
-		<dd>{Math.floor(ending.accuracy * 100)}%</dd>
+		<dd class="number">{Math.floor(ending.accuracy * 100)}%</dd>
 	</dl>
 	{#if ending.charms.length}
 		<ul>
@@ -66,10 +67,7 @@
 <style>
 	.total {
 		font-size: clamp(3rem, 12vw, 5rem);
-		font-weight: 800;
 		line-height: 1;
-		letter-spacing: -0.03em;
-		font-variant-numeric: tabular-nums;
 	}
 	dl {
 		display: grid;
@@ -82,8 +80,6 @@
 	}
 	dd {
 		text-align: left;
-		font-weight: 800;
-		font-variant-numeric: tabular-nums;
 	}
 	ul {
 		list-style: none;

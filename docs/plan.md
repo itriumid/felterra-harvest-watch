@@ -4,16 +4,18 @@ What has to be true for people to compete fairly, and the order to build it in. 
 
 ## Stack
 
-| Part                 | Today                       | Online                                                      |
-| -------------------- | --------------------------- | ----------------------------------------------------------- |
-| Rules, words, nights | TypeScript, no dependencies | The same modules, run by both the browser and the server    |
-| Drawing              | Canvas 2D                   | The same                                                    |
-| Sound                | Web Audio, made in code     | The same, until a musician's recordings replace the music   |
-| Menus and pages      | HTML and one script         | SvelteKit with Svelte 5, as on itrium.id and Amber          |
-| Hosting              | A small local Node server   | Cloudflare Workers                                          |
-| Data                 | This browser only           | Cloudflare D1, a SQLite database                            |
-| Bot check            | None                        | Cloudflare Turnstile, plus our own checks                   |
-| Tests                | Node's test runner          | Vitest for the rules, Playwright for the pages, as in Amber |
+| Part                 | Now                                                | Online                                                    |
+| -------------------- | -------------------------------------------------- | --------------------------------------------------------- |
+| Rules, words, nights | TypeScript, no dependencies                        | The same modules, run by both the browser and the server  |
+| Drawing              | Canvas 2D                                          | The same                                                  |
+| Sound                | Web Audio, made in code                            | The same, until a musician's recordings replace the music |
+| Menus and pages      | SvelteKit with Svelte 5, as on itrium.id and Amber | The same                                                  |
+| Hosting              | None; it builds for Cloudflare Workers             | Cloudflare Workers                                        |
+| Data                 | This browser only                                  | Cloudflare D1, a SQLite database                          |
+| Bot check            | None                                               | Cloudflare Turnstile, plus our own checks                 |
+| Tests                | Vitest for the rules, Playwright for the page      | The same, and the server's own                            |
+
+It will live at `play.itrium.id/harvest-watch`, so later browser games have a home beside it.
 
 No game engine and no WebSockets: nothing in a daily field happens live between players.
 
@@ -80,5 +82,4 @@ It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000
 
 ## To decide
 
-- **The address.** `harvest.itrium.id` is the working idea.
 - **Tales.** Three exist. About 14 are needed before the board opens.

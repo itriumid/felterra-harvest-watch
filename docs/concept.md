@@ -28,12 +28,12 @@ Tales are short and written by hand: a title, an opening line, a finale and a cl
 ## The look
 
 - **A lamplit cloth screen.** Everything on it is a dark silhouette with holes cut for the light. Jointed limbs, visible rods.
-- **Nothing competes with the words.** They sit on dark plaques in cream letters. Scenery stays low in contrast.
+- **Nothing competes with the words.** They sit on cream labels, clear of the dark puppets, and a word that would carry the chain on has a gold one. Scenery stays low in contrast.
 - **Gold is the lamp's own color, and it means the chain:** the thread, the letter to carry on from, and the words that would. In menus it marks what's chosen. No outlines.
 - **The night is the clock.** Amber at dusk, red, deep plum, then pale dawn.
 - **The audience is the score you can see.** It starts empty and fills up.
 - **Our own characters.** Inspired by the craft of Javanese and Balinese shadow puppets, without copying their sacred or traditional figures.
-- Words in Plus Jakarta Sans. No pixel art.
+- **Two typefaces.** Skranji looks cut with a knife, like the puppets: the title, headings and scores. Atkinson Hyperlegible Next is for everything read or typed, because it keeps letters like l and I apart. No pixel art.
 
 ## The sound
 

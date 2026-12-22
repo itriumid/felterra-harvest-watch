@@ -82,7 +82,8 @@ conventions above.
 
 Harvest Watch, a browser typing game with word chains: tell the story word by word, and the hungry
 animals sit down to listen instead of taking the rice. SvelteKit 3 with TypeScript and plain CSS,
-prerendered, built for Cloudflare Workers. It isn't deployed and has no address yet.
+prerendered, built for Cloudflare Workers. It will live at
+play.itrium.id/harvest-watch, but isn't deployed yet.
 
 `docs/concept.md` describes the game and its art direction, `docs/plan.md` the way online, and
 `README.md` where everything is. Read them before changing the design.
@@ -100,9 +101,12 @@ prerendered, built for Cloudflare Workers. It isn't deployed and has no address 
 - **The loop asks for its next frame first,** and the stage ignores sizes under 2 pixels. Both keep
   a resize to nothing from ending the game.
 - **Saved keys stay as they are** (`src/lib/store.ts`): `best:<night>:<pace>`, `runs`, `learned`,
-  `sound` and `music`. Renaming one loses people's scores.
+  `sound` and `music`, each after `harvest-watch:`, because other games will share the address.
+  Renaming one loses people's scores.
 - **The game has its own colors,** in `src/app.css`, not Itrium's pink. Gold marks the chain and
   whatever is chosen; menu entries and cards fill with gold instead of showing an outline.
+- **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
+  Atkinson Hyperlegible Next for everything read or typed.
 - **The night and its tale are only named during a run,** never on the menu.
 - **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts` and
   `charms.ts` easy to replace whole.

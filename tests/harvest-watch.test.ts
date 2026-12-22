@@ -22,7 +22,7 @@ const heading = (page: Page) => page.getByRole('heading', { name: 'Harvest Watch
 
 /** Opens the game with fixed words, once it listens. */
 async function open(page: Page, query = '?seed=1&night=1') {
-	await page.goto(`/${query}`);
+	await page.goto(`/harvest-watch${query}`);
 	await page.evaluate(() => document.fonts.ready);
 	await expect(page.locator('html')).toHaveJSProperty('nodeName', 'HTML');
 	// The canvas is given its size when the game starts.
@@ -46,6 +46,7 @@ test('the title names the game, and no night', async ({ page }) => {
 	await open(page);
 	await expect(heading(page)).toBeVisible();
 	await expect(page.getByText('New here?')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Itrium' })).toBeVisible();
 	await expect(page.getByText(/Night \d/)).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'records' })).toHaveCount(0);
 });
@@ -74,9 +75,12 @@ test('a word scores, and a pause stops everything', async ({ page, isMobile }) =
 	await expect(page.getByText(TALES[0].title)).toBeVisible();
 	const { word } = night.scenes[0][0];
 	const score = page.locator('.count b');
-	await page.waitForTimeout(3500);
-	await say(page, word, isMobile);
-	await expect(score).toHaveText(String(word.length * 10));
+	// Letters typed before the first guest walks in do nothing, and on a slow machine that takes a
+	// while: the game slows down there instead of skipping ahead.
+	await expect(async () => {
+		await say(page, word, isMobile);
+		await expect(score).toHaveText(String(word.length * 10), { timeout: 250 });
+	}).toPass({ timeout: 20_000 });
 	await press(page, 'Pause and menu', isMobile);
 	await expect(page.getByRole('heading', { name: 'The lamp is waiting' })).toBeVisible();
 	await press(page, 'Carry on', isMobile);
@@ -85,6 +89,17 @@ test('a word scores, and a pause stops everything', async ({ page, isMobile }) =
 	await press(page, 'Leave for the menu', isMobile);
 	await expect(heading(page)).toBeVisible();
 	await expect(page.getByText(/Night \d/)).toHaveCount(0);
+});
+
+test('the game starts without its title typeface', async ({ page, isMobile }) => {
+	// A file that isn't a font. A missing one would log an error, which fails every test here.
+	await page.route(/skranji.*woff/, (route) => route.fulfill({ body: 'not a font' }));
+	await open(page);
+	await press(page, 'play', isMobile);
+	await expect(async () => {
+		await say(page, night.scenes[0][0].word, isMobile);
+		await expect(page.locator('.count b')).not.toHaveText('0', { timeout: 250 });
+	}).toPass({ timeout: 20_000 });
 });
 
 test('menus and cards can be typed, and walked with the arrows', async ({ page, isMobile }) => {
@@ -130,7 +145,9 @@ test('every run draws other words', async ({ page }) => {
 	for (let run = 0; run < 2; run++) {
 		await open(page, '?auto=60&from=99999');
 		await expect(page.getByText('Longest chain')).toBeVisible();
-		seeds.push(await page.evaluate(() => JSON.parse(localStorage.runs).at(-1).seed));
+		seeds.push(
+			await page.evaluate(() => JSON.parse(localStorage['harvest-watch:runs']).at(-1).seed)
+		);
 	}
 	expect(seeds[0]).not.toBe(seeds[1]);
 });

@@ -8,7 +8,7 @@ This is a local prototype. The idea is in [docs/concept.md](docs/concept.md), an
 
 Needs Node 24 or newer, and pnpm. Run `pnpm install` once, then:
 
-- `pnpm dev`, and open http://localhost:3939
+- `pnpm dev`, and open http://localhost:3939/harvest-watch
 - `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
 - `pnpm test` checks the rules, and `pnpm test:browser` plays the built game in Chrome, Safari's engine and two phones (`npx playwright install` gets the browsers)
 - `pnpm check` and `pnpm lint` check the types and the style
@@ -36,6 +36,6 @@ Around it:
 
 ## License
 
-The code is free software under the [GNU General Public License, version 3](LICENSE). Plus Jakarta Sans, the typeface, is under the [SIL Open Font License](docs/style/jakarta-license.txt).
+The code is free software under the [GNU General Public License, version 3](LICENSE). The typefaces are under the SIL Open Font License: Skranji and Atkinson Hyperlegible Next in the game, and Plus Jakarta Sans in the [first drawings](docs/style/jakarta-license.txt).
 
 Made by [Itrium](https://itrium.id).

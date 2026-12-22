@@ -1,5 +1,6 @@
 /**
- * For Cloudflare Workers, where this will be served from. It has no address yet, so nothing deploys.
+ * For Cloudflare Workers, where this will be served from. Its address will be
+ * play.itrium.id/harvest-watch, but no route is set yet, so nothing deploys.
  * https://developers.cloudflare.com/workers/wrangler/configuration/
  */
 {
