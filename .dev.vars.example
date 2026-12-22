@@ -1,0 +1,5 @@
+# Copied to .dev.vars for a local server. None of it protects anything: the real ones are secrets on
+# Cloudflare.
+TICKET_KEY=only-for-local-runs
+# Turnstile's published keys for testing, which always let you through.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA

@@ -19,7 +19,7 @@ export default defineConfig({
 	],
 	webServer: {
 		// CI has just built the site in an earlier step.
-		command: `${process.env.CI ? '' : 'pnpm build && '}pnpm preview --port 4173 --strictPort`,
+		command: `pnpm database && ${process.env.CI ? '' : 'pnpm build && '}pnpm preview --port 4173 --strictPort`,
 		url: 'http://localhost:4173/harvest-watch',
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000

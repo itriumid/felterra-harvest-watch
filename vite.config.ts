@@ -1,5 +1,6 @@
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -14,7 +15,10 @@ export default defineConfig({
 				mode: 'hash',
 				directives: {
 					'default-src': ['none'],
-					'script-src': ['self'],
+					// The bot check, Turnstile, is loaded only when a name is asked for or a score goes to the board. It can only come
+					// from Cloudflare's own address, and it shows itself in a frame.
+					'script-src': ['self', 'https://challenges.cloudflare.com'],
+					'frame-src': ['https://challenges.cloudflare.com'],
 					'style-src': ['self'],
 					// SvelteKit's route announcer, a hidden line for screen readers, has this one inline style.
 					'style-src-attr': [
@@ -36,6 +40,7 @@ export default defineConfig({
 	test: {
 		expect: { requireAssertions: false },
 		include: ['src/**/*.test.ts'],
-		environment: 'node'
+		environment: 'node',
+		alias: { 'cloudflare:workers': fileURLToPath(new URL('tests/cloudflare.ts', import.meta.url)) }
 	}
 });

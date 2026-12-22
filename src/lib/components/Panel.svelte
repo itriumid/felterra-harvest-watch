@@ -77,12 +77,18 @@
 	}
 	@media (max-width: 40rem) {
 		.panel {
-			background: linear-gradient(#fbdc9c99, #fbdc9cf2 18%, #fbdc9cf2 78%, #fbdc9c00 96%);
+			background: linear-gradient(#fbdc9c99, #fbdc9cf2 18%, #fbdc9cf2 93%, #fbdc9c00);
 			gap: 0.8rem;
 			padding-block: 1.25rem;
 		}
 		.panel :global(p) {
 			font-size: 1rem;
+		}
+	}
+	/* On a short screen the words reach the edges, so the light does too. */
+	@media (max-height: 30rem) {
+		.panel {
+			background: #fbdc9cf5;
 		}
 	}
 	.dark {

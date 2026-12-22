@@ -55,6 +55,11 @@ export interface Run {
 	nextId: number;
 }
 
+/**
+ * Goes up by one whenever the same letters could score differently: a change here, in the words, or in
+ * how a night is made. The server refuses runs played by other rules. A test notices a missed one.
+ */
+export const RULES = 1;
 export const TICKS = 60;
 /** The way a guest walks: from FAR, where they come in, down to 0, the granary's door. */
 export const FAR = 1000;

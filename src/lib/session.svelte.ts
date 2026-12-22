@@ -15,11 +15,14 @@ import {
 	wordsAMinute
 } from './game/rules.ts';
 import type { Charm, Pace, Run } from './game/rules.ts';
-import { makeNight, TALES, type Night } from './game/nights.ts';
+import { makeNight, nightAt, taleOf, type Night } from './game/nights.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
+import * as online from './online.ts';
+import { board } from './board.svelte.ts';
 
-export type Screen = 'title' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
+export type Screen =
+	'title' | 'board' | 'join' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
 
 /** A finished run, as this browser keeps it. */
 export interface Result {
@@ -41,7 +44,6 @@ export interface Ending extends Result {
 	before: number;
 }
 
-const FIRST_NIGHT = Date.UTC(2026, 11, 22);
 /** The lesson: each step offers the word that carries the chain on, and one that doesn't. */
 const LESSON = [
 	{ words: ['reed'], right: 'reed' },
@@ -82,8 +84,10 @@ class Session {
 	words = $derived.by<string[]>(() => {
 		if (this.screen === 'charm') return this.offers;
 		if (this.screen !== 'title') return [];
-		return this.results.length ? ['play', 'learn', 'records'] : ['play', 'learn'];
+		return ['play', 'learn', 'board', ...(this.results.length ? ['records'] : [])];
 	});
+	/** Where the board leads back to. A run that just ended is still there after a look at it. */
+	origin = $state<'title' | 'ending'>('title');
 	/** The night and its tale are only named while one is being told. */
 	telling = $derived(['play', 'paused', 'charm', 'ending'].includes(this.screen));
 	keysShown = $derived(this.pace === 'touch' && ['play', 'paused', 'lesson'].includes(this.screen));
@@ -91,6 +95,13 @@ class Session {
 	#flags = new URLSearchParams();
 	#night: Night = makeNight(1);
 	#run: Run | null = null;
+	/** The server's ticket for this run, if it handed it out. */
+	#ranked: online.Ranked | null = null;
+	#beginning = false;
+	/** How many screens there have been. */
+	#shown = 0;
+	/** The name was asked for from the board, and not from the ending. */
+	#fromBoard = false;
 	#stage: Stage | null = null;
 	#spare = 0; // time not yet turned into ticks
 	#typist: ((run: Run) => void) | null = null;
@@ -131,8 +142,7 @@ class Session {
 	}
 
 	menu() {
-		const tonight = Math.floor((Date.now() - FIRST_NIGHT) / 86_400_000) + 1;
-		this.number = Number(this.#flags.get('night')) || Math.max(1, tonight);
+		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
 		this.#run = null;
 		this.#shuffle();
 		this.#stage?.reset();
@@ -141,6 +151,7 @@ class Session {
 		this.best = this.#bestScore();
 		this.#show('title');
 		sound.music('hush', 0);
+		if (!this.#fixed()) online.prepare();
 	}
 
 	choosePace(pace: Pace) {
@@ -153,9 +164,19 @@ class Session {
 	}
 
 	/** Starts a fresh telling of tonight's tale. */
-	begin() {
+	async begin() {
+		if (this.#beginning) return;
+		this.#beginning = true;
 		sound.wake();
-		this.#shuffle();
+		const from = this.#shown;
+		this.#ranked = this.#fixed() ? null : await online.take();
+		this.#beginning = false;
+		if (this.#shown !== from) return; // gone elsewhere, even if back by now
+		if (this.#ranked) {
+			this.number = this.#ranked.night;
+			this.best = this.#bestScore();
+		}
+		this.#shuffle(this.#ranked?.seed);
 		this.#run = newRun(this.#night, this.pace);
 		this.tale = this.#night.tale.title;
 		this.over = false;
@@ -227,6 +248,7 @@ class Session {
 		if (this.screen === 'charm') this.#take(word as Charm);
 		else if (word === 'play') this.begin();
 		else if (word === 'learn') this.learn();
+		else if (word === 'board') this.showBoard();
 		else if (word === 'records') this.records();
 	}
 
@@ -322,6 +344,39 @@ class Session {
 			before
 		};
 		this.#show('ending');
+		void board.stand(this.#ranked, run);
+		if (!this.#fixed()) online.prepare();
+	}
+
+	/** Anyone can look at the board, signed in or not. */
+	showBoard() {
+		if (this.screen === 'title' || this.screen === 'ending') this.origin = this.screen;
+		void board.read(this.pace);
+		this.#show('board');
+	}
+
+	leaveBoard() {
+		if (this.origin === 'ending') this.#show('ending');
+		else this.menu();
+	}
+
+	/** Asks for a name and a passkey, or for another name when signed in. */
+	join() {
+		board.problem = '';
+		if (this.screen === 'ending') this.origin = 'ending';
+		this.#fromBoard = this.screen === 'board';
+		this.#show('join');
+	}
+
+	/** Leaves the name and passkey, whether it worked or not. */
+	joined() {
+		// Someone who has just signed in wants the run they came with on the board.
+		const unsaved = ['checked', 'failed'].includes(board.standing.is);
+		if (this.origin === 'ending' && board.player && unsaved) {
+			this.#show('ending');
+			void board.save();
+		} else if (this.#fromBoard) this.showBoard();
+		else this.#show('ending');
 	}
 
 	/** The result as text, to paste somewhere. */
@@ -355,14 +410,19 @@ class Session {
 
 	#show(screen: Screen) {
 		this.spelled = '';
+		this.#shown++;
 		this.screen = screen;
 	}
 
 	/** Other words, other guests, other charms: every run draws its own number. */
-	#shuffle() {
-		const seed = Number(this.#flags.get('seed')) || crypto.getRandomValues(new Uint32Array(1))[0];
-		this.#night = makeNight(seed, TALES[(this.number - 1) % TALES.length]);
+	#shuffle(ranked?: number) {
+		const seed =
+			ranked ?? (Number(this.#flags.get('seed')) || crypto.getRandomValues(new Uint32Array(1))[0]);
+		this.#night = makeNight(seed, taleOf(this.number));
 	}
+
+	/** Development flags choose the run themselves, so it isn't one of the server's. */
+	#fixed = () => ['seed', 'night', 'auto'].some((flag) => this.#flags.has(flag));
 
 	#bestScore = () => read<number>(`best:${this.number}:${this.pace}`) ?? 0;
 
@@ -432,7 +492,7 @@ class Session {
 		const { makeTypist } = await import('./game/typists.ts');
 		const flags = this.#flags;
 		if (flags.has('touch')) this.pace = 'touch';
-		this.begin();
+		await this.begin();
 		const run = this.#run;
 		if (!run) return;
 		const typist = makeTypist({

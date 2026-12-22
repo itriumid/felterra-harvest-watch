@@ -1,0 +1,237 @@
+import { expect, type Page } from '@playwright/test';
+import { passBotCheck } from './bot-check.ts';
+import { test } from './page.ts';
+import { readFileSync } from 'node:fs';
+import { makeNight, nightAt, taleOf } from '../src/lib/game/nights.ts';
+import { RULES } from '../src/lib/game/rules.ts';
+import { play } from '../src/lib/game/typists.ts';
+import { open, sign } from '../src/lib/server/tickets.ts';
+
+// The built site with its real server code, and a local copy of the database.
+const key = /^TICKET_KEY=(.+)$/m.exec(readFileSync('.dev.vars', 'utf8'))![1];
+const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
+const handOut = async (began: number, seed = 39) => {
+	const night = nightAt(Date.now());
+	const ticket = { id: crypto.randomUUID(), night, seed, began, rules: RULES };
+	return {
+		night,
+		seed,
+		rules: RULES,
+		player: null as string | null,
+		ticket: await sign('ticket', ticket, key)
+	};
+};
+
+test('the server hands out runs, and counts only what it can play again', async ({
+	playwright,
+	baseURL
+}, { project }) => {
+	test.skip(project.name !== 'chrome', 'No page is involved');
+	const stranger = await playwright.request.newContext({ baseURL });
+	expect((await stranger.post('/harvest-watch/api/runs')).status()).toBe(403);
+	const request = await playwright.request.newContext({
+		baseURL,
+		extraHTTPHeaders: { Origin: baseURL! }
+	});
+	const begin = async () => (await request.post('/harvest-watch/api/runs')).json();
+	const [first, second] = [await begin(), await begin()];
+	expect(first).toMatchObject({ night: nightAt(Date.now()), rules: RULES });
+	expect(first.seed).not.toBe(second.seed);
+	expect(await open('ticket', first.ticket, key)).toMatchObject({
+		seed: first.seed,
+		night: first.night
+	});
+
+	const finish = (data: unknown) => request.post('/harvest-watch/api/results', { data });
+	const { ticket, night, seed } = await handOut(minutesAgo(20));
+	const run = play(makeNight(seed, taleOf(night)), { speed: 60, habit: 'chainer', seed: 3 });
+	const { pace, log } = run;
+	const sent = await finish({ ticket, pace, log, score: 999_999 });
+	expect(await sent.json()).toMatchObject({ score: run.score });
+	// The same ticket again, with less in it: the first one stands.
+	expect(await (await finish({ ticket, pace, log: [] })).json()).toMatchObject({
+		score: run.score
+	});
+
+	// This one was handed out a moment ago.
+	expect((await finish({ ticket: first.ticket, pace, log: [] })).status()).toBe(422);
+	expect((await finish({ ticket: `${ticket}x`, pace, log })).status()).toBe(400);
+	expect((await finish({ ticket, pace, log: 'a'.repeat(70_000) })).status()).toBe(413);
+});
+
+/**
+ * Lets a test move the clock, drawing 12 pictures a second and not 60. The game still plays every step
+ * in between. Without a graphics card, Safari takes a minute to draw a whole run.
+ */
+async function hurry(page: Page) {
+	await page.clock.install();
+	await page.addInitScript(() => {
+		globalThis.requestAnimationFrame = (draw) =>
+			window.setTimeout(() => draw(performance.now()), 80);
+		globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+	});
+}
+
+/** Plays a run in which nobody types, so the granary is soon empty. */
+async function lose(page: Page) {
+	await page.clock.runFor(1100);
+	await expect(page.getByText('Night')).toBeVisible();
+	await expect(async () => {
+		await page.clock.runFor(8000);
+		await expect(page.getByText('The granary is empty')).toBeVisible({ timeout: 50 });
+	}).toPass();
+}
+
+test('the menu asks the server for a run', async ({ page }) => {
+	const answer = page.waitForResponse('**/api/runs');
+	await page.goto('/harvest-watch');
+	expect((await answer).status()).toBe(201);
+});
+
+for (const [name, answers] of [
+	['a run from the server is checked at the end', true],
+	['a run without the server can still be played', false]
+] as const)
+	test(name, async ({ page, forgive }) => {
+		if (!answers) forgive(/Failed to load resource|api\/runs/);
+		await hurry(page);
+		await page.route('**/api/runs', async (route) =>
+			answers ? route.fulfill({ json: await handOut(minutesAgo(20)) }) : route.abort()
+		);
+		await page.goto('/harvest-watch');
+		await page.getByRole('button', { name: 'play' }).click();
+		await lose(page);
+		await expect(
+			page.getByText(answers ? 'Put it on the board' : "This one wasn't checked")
+		).toBeVisible();
+	});
+
+test('a player makes a passkey, stands on the board, and comes back to it', async ({
+	page,
+	playwright,
+	baseURL,
+	forgive
+}, { project }) => {
+	test.skip(project.name !== 'chrome', 'Only Chrome lends tests a passkey');
+	forgive(/status of (409|422)/); // names that are refused on purpose
+	const devtools = await page.context().newCDPSession(page);
+	await devtools.send('WebAuthn.enable');
+	await devtools.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true
+		}
+	});
+	await passBotCheck(page);
+	const name = `Crow ${Date.now().toString(36)}`;
+	const night = nightAt(Date.now());
+	const [poor, good] = [35, 80].map((speed) =>
+		play(makeNight(39, taleOf(night)), { speed, habit: 'chainer', seed: 3, loose: 0.7 })
+	);
+	expect(good.score).toBeGreaterThan(poor.score);
+
+	// The page sends its own short run; these stand in for it, so there's a score worth showing.
+	const runs = [poor, good, poor];
+	let player: string | null = null;
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: { ...(await handOut(minutesAgo(20))), player } })
+	);
+	await page.route('**/api/results', (route) =>
+		route.continue({
+			postData: JSON.stringify({ ...route.request().postDataJSON(), log: runs.shift()!.log })
+		})
+	);
+	const row = page.locator('tr.you');
+
+	await hurry(page);
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'play' }).click();
+	await lose(page);
+	// Anyone can look at the board, and the run is still there afterward.
+	await page.getByRole('button', { name: 'See the board' }).click();
+	await expect(page.getByRole('heading', { name: "Tonight's best tellers" })).toBeVisible();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', { name: 'Back to your run' }).click();
+	await page.clock.runFor(3000);
+	await page.getByRole('button', { name: 'Put it on the board' }).click();
+	await page.getByLabel('Your name on the board').fill('admin');
+	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Please choose another name.');
+	await page.getByLabel('Your name on the board').fill(name);
+	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await page.clock.runFor(200);
+	await expect(page.getByText(`${name}, you're number`)).toBeVisible();
+	await page.getByRole('button', { name: 'See the board' }).click();
+	await expect(row).toContainText(poor.score.toLocaleString('en-US'));
+
+	// The next runs go up by themselves, but only the best one stays.
+	player = name;
+	for (const shown of [good, good]) {
+		await page.getByRole('button', { name: 'Back to your run' }).click();
+		await page.clock.runFor(3000);
+		await page.getByRole('button', { name: 'Tell it again' }).click();
+		await lose(page);
+		await page.clock.runFor(200);
+		await expect(page.getByText(`${name}, you're number`)).toBeVisible();
+		await page.getByRole('button', { name: 'See the board' }).click();
+		await expect(row).toContainText(shown.score.toLocaleString('en-US'));
+		await expect(page.getByRole('cell', { name })).toHaveCount(1);
+	}
+
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('button', { name: 'I have a passkey' }).click();
+	await expect(row).toContainText(name);
+
+	// Tonight is part of all time.
+	await page.getByText('All time', { exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'The best tellers of all time' })).toBeVisible();
+	await expect(row).toContainText(good.score.toLocaleString('en-US'));
+	await page.getByText('Tonight', { exact: true }).click();
+	await expect(page.getByRole('heading', { name: "Tonight's best tellers" })).toBeVisible();
+	await expect(row).toContainText(name);
+
+	// Another name, for the same player and the same run.
+	const other = name.replace('Crow', 'Heron');
+	const change = async (to: string) => {
+		await page.getByRole('button', { name: 'Change name' }).click();
+		await page.getByLabel('Your name on the board').fill(to);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+	};
+	await change(other);
+	await expect(row).toContainText(other);
+	await expect(row).toContainText(good.score.toLocaleString('en-US'));
+	await expect(page.getByRole('cell', { name })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	// The old name is free. Whoever takes it can't take the new one too.
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByLabel('Your name on the board').fill(name);
+	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await change(other.toUpperCase());
+	await expect(page.getByRole('alert')).toHaveText('That name is taken.');
+
+	// Nobody else can take the name, or put anything up without signing in.
+	const stranger = await playwright.request.newContext({
+		baseURL,
+		extraHTTPHeaders: { Origin: baseURL! }
+	});
+	const same = name.toUpperCase().replace(' ', '.');
+	const token = 'XXXX.DUMMY.TOKEN.XXXX';
+	const taken = await stranger.post('/harvest-watch/api/join', { data: { name: same, token } });
+	expect(taken.status()).toBe(409);
+	// Nor does a script get a name without the bot check.
+	const unproven = await stranger.post('/harvest-watch/api/join', {
+		data: { name: 'Some Script' }
+	});
+	expect(unproven.status()).toBe(403);
+	const { ticket } = await handOut(minutesAgo(20));
+	const saved = await stranger.post('/harvest-watch/api/board', { data: { ticket, token: 'x' } });
+	expect(saved.status()).toBe(401);
+	const renamed = await stranger.post('/harvest-watch/api/name', { data: { name: 'Nobody' } });
+	expect(renamed.status()).toBe(401);
+});

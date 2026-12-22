@@ -1,16 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { makeNight, TALES } from '../src/lib/game/nights.ts';
+import { passBotCheck } from './bot-check.ts';
+import { test as base } from './page.ts';
 
-// Any error in the page fails the test that met it.
-const test = base.extend<{ quiet: void }>({
-	quiet: [
+// These tests are about the page, and all of them share one address, which the server only answers so
+// often. An answer without a run is one the page plays on without.
+const test = base.extend<{ alone: void }>({
+	alone: [
 		async ({ page }, use) => {
-			const errors: string[] = [];
-			page.on('pageerror', (error) => errors.push(String(error)));
-			page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+			await page.route('**/api/runs', (route) => route.fulfill({ status: 201, json: {} }));
 			await use();
-			expect(errors).toEqual([]);
 		},
 		{ auto: true }
 	]
@@ -266,13 +266,34 @@ test('the switches are remembered', async ({ page, isMobile }) => {
 
 for (const [name, query] of [
 	['title', ''],
+	['board', ''],
+	['join', ''],
+	['rename', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
 	['ending', '?seed=1&auto=60&from=99999'],
 	['lost ending', '?seed=1&auto=9&from=99999']
 ])
 	test(`the ${name} screen meets level AA`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await passBotCheck(page);
+		await page.route('**/api/board*', (route) => {
+			const row = { score: 1200, longest: 6, you: false };
+			const rows = ['Tompel', 'Siti'].map((who, index) => ({
+				...row,
+				name: who,
+				place: index + 1
+			}));
+			return route.fulfill({
+				json: { night: 1, player: name === 'rename' ? 'Tompel' : null, rows }
+			});
+		});
 		await open(page, query);
+		if (['board', 'join', 'rename'].includes(name)) {
+			await page.getByRole('button', { name: 'board' }).click();
+			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
+		}
+		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
+		if (name === 'rename') await page.getByRole('button', { name: 'Change name' }).click();
 		await page.waitForTimeout(300);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -281,3 +302,24 @@ for (const [name, query] of [
 			violations.map((one) => `${one.id}: ${one.nodes.map((node) => node.target).join(', ')}`)
 		).toEqual([]);
 	});
+
+test('the board keeps its rows on a phone held sideways', async ({ page }) => {
+	await page.setViewportSize({ width: 740, height: 340 });
+	const rows = Array.from({ length: 20 }, (_, index) => ({
+		place: index + 1,
+		name: `Teller ${index + 1}`,
+		score: 2000 - index,
+		longest: 5,
+		you: false
+	}));
+	await page.route('**/api/board*', (route) =>
+		route.fulfill({ json: { night: 1, player: 'Tompel', rows } })
+	);
+	await open(page);
+	await page.getByRole('button', { name: 'board' }).click();
+	for (const cell of ['Teller 1', 'Teller 20']) {
+		const row = page.getByRole('cell', { name: cell, exact: true });
+		await row.scrollIntoViewIfNeeded();
+		await expect(row).toBeInViewport({ ratio: 0.9 });
+	}
+});

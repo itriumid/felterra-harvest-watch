@@ -98,6 +98,23 @@ h2 {
 	justify-content: center;
 	gap: 0.75rem;
 }
+.link {
+	font-weight: 650;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	padding: 0.35rem 0.25rem;
+}
+.plaque:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+/* The bot check, on the rare occasion it wants to be seen. */
+.bot-check {
+	position: fixed;
+	inset: auto 0 1rem;
+	display: grid;
+	justify-items: center;
+}
 @media (prefers-reduced-motion: reduce) {
 	.plaque {
 		transition: none;

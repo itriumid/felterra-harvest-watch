@@ -46,6 +46,10 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # Before the build, which copies the local settings into its output for the preview server.
+      - name: Make the local database and settings
+        run: pnpm database
+
       - name: Build
         run: pnpm build
 

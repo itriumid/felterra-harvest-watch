@@ -1,0 +1,243 @@
+// The board: who is signed in, tonight's best, and where the run that just ended stands. All of it is
+// extra. When any of it fails, the game goes on without it.
+
+import { resolve } from '$app/paths';
+import type { Pace, Run } from './game/rules.ts';
+import { finish, type Ranked } from './online.ts';
+import { prove } from './turnstile.ts';
+
+export interface Row {
+	place: number;
+	name: string;
+	score: number;
+	longest: number;
+	you: boolean;
+}
+export type Standing =
+	| { is: 'checking' | 'unchecked' | 'checked' | 'saving' | 'held' }
+	| { is: 'shown'; place: number; best: number; name: string }
+	| { is: 'failed'; problem: string };
+
+/** Tonight's board starts empty every night. The other one never does. */
+export type Span = 'tonight' | 'ever';
+
+type Address =
+	| `/api/${'join' | 'enter'}${'' | '/finish'}`
+	| '/api/leave'
+	| '/api/name'
+	| `/api/board${'' | `?pace=${Pace}&span=${Span}`}`;
+
+/** The server's no, in words for the player. */
+class Refused extends Error {
+	constructor(
+		readonly status: number,
+		message = 'Something went wrong. Please try again.'
+	) {
+		super(message);
+	}
+}
+
+async function ask<Answer>(address: Address, body?: unknown): Promise<Answer> {
+	let answer: Response;
+	try {
+		answer = await fetch(resolve(address), {
+			...(body !== undefined && {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body)
+			}),
+			headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+			signal: AbortSignal.timeout(20_000)
+		});
+	} catch {
+		throw new Error("The server can't be reached. Check your connection and try again.");
+	}
+	if (answer.status === 204) return undefined as Answer;
+	const said = (await answer.json().catch(() => null)) as Answer & { message?: string };
+	if (!answer.ok || !said) throw new Refused(answer.status, said?.message);
+	return said;
+}
+
+class Board {
+	player = $state<string | null>(null);
+	pace = $state<Pace>('keyboard');
+	span = $state<Span>('tonight');
+	/** The board's rows, or null while they're on their way. */
+	rows = $state.raw<Row[] | null>(null);
+	/** What went wrong on the board or while signing in, in words for the player. */
+	problem = $state('');
+	busy = $state(false);
+	standing = $state.raw<Standing>({ is: 'checking' });
+
+	/** The run that just ended, once it's checked. */
+	#last: Ranked | null = null;
+	/** The bot check for a new player, begun before it's needed. */
+	#proof: { token: Promise<string | null>; ends: number } | null = null;
+	/** Stops the bot check when the player leaves the name. */
+	#until: AbortSignal | undefined;
+	#asked = 0;
+	/** Goes up whenever someone signs in or out, so an answer from before can be told apart. */
+	#who = 0;
+
+	#is(player: string | null) {
+		this.player = player;
+		this.#who++;
+	}
+
+	async read(pace = this.pace, span = this.span) {
+		const asked = ++this.#asked;
+		this.pace = pace;
+		this.span = span;
+		this.rows = null;
+		this.problem = '';
+		try {
+			const board = await ask<{ player: string | null; rows: Row[] }>(
+				`/api/board?pace=${pace}&span=${span}`
+			);
+			if (asked !== this.#asked) return;
+			this.#is(board.player);
+			this.rows = board.rows;
+		} catch (problem) {
+			if (asked === this.#asked) this.problem = (problem as Error).message;
+		}
+	}
+
+	/** Has the run that just ended checked, and shown if its player is signed in. */
+	async stand(ranked: Ranked | null, run: Run) {
+		this.#last = null;
+		this.standing = { is: ranked ? 'checking' : 'unchecked' };
+		if (!ranked) return;
+		// The run may have been handed out before its player signed in or out here.
+		if (!this.#who) this.player = ranked.player;
+		const mine = this.standing;
+		const checked = await finish(ranked, run);
+		if (this.standing !== mine) return; // another run has ended since
+		if (!checked) return void (this.standing = { is: 'unchecked' });
+		this.#last = ranked;
+		this.standing = { is: 'checked' };
+		if (this.player) await this.save();
+	}
+
+	async save() {
+		const last = this.#last;
+		if (!last || this.standing.is === 'saving') return;
+		const mine: Standing = (this.standing = { is: 'saving' });
+		const who = this.#who;
+		let next: Standing;
+		try {
+			const token = await prove('save');
+			const saved = await ask<{ held: true } | { place: number; best: number; name: string }>(
+				'/api/board',
+				{
+					ticket: last.ticket,
+					token
+				}
+			);
+			if ('held' in saved) next = { is: 'held' };
+			else {
+				if (who === this.#who) this.player = saved.name;
+				next = { is: 'shown', ...saved };
+			}
+		} catch (problem) {
+			next = { is: 'failed', problem: (problem as Error).message };
+			if (problem instanceof Refused && problem.status === 401) {
+				// Signed out in the meantime, maybe in another tab. The run is still there to save.
+				if (who === this.#who) this.#is(null);
+				next = { is: 'checked' };
+			}
+		}
+		if (this.standing === mine) this.standing = next;
+	}
+
+	/**
+	 * Begins the bot check while the name is still being typed. Safari wants a passkey made soon after
+	 * the tap that asks for it. Returns what stops the check again.
+	 */
+	expect() {
+		const leaving = new AbortController();
+		this.#until = leaving.signal;
+		this.#prove();
+		return () => {
+			leaving.abort();
+			this.#proof = null;
+		};
+	}
+
+	#prove() {
+		// A failure is nobody's concern until the name is sent. Then it's tried again, and told.
+		const token = prove('join', this.#until).catch(() => null);
+		this.#proof = { token, ends: Date.now() + 4 * 60_000 };
+	}
+
+	/** An answer to the bot check. Each works once. */
+	async #proven() {
+		const proof = this.#proof;
+		this.#proof = null;
+		const token = proof && Date.now() < proof.ends ? await proof.token : null;
+		return token ?? prove('join');
+	}
+
+	/** Makes a passkey for a new name. True when it worked. */
+	async join(name: string) {
+		const joined = await this.#sign(async () => {
+			const { startRegistration } = await import('@simplewebauthn/browser');
+			const optionsJSON = await ask<Parameters<typeof startRegistration>[0]['optionsJSON']>(
+				'/api/join',
+				{ name, token: await this.#proven() }
+			);
+			return ask('/api/join/finish', await startRegistration({ optionsJSON }));
+		});
+		// Ready for the next try, unless the player has left.
+		if (!joined && !this.#until?.aborted) this.#prove();
+		return joined;
+	}
+
+	/** Signs in with a passkey made before. True when it worked. */
+	enter = () =>
+		this.#sign(async () => {
+			const { startAuthentication } = await import('@simplewebauthn/browser');
+			const optionsJSON = await ask<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+				'/api/enter',
+				{}
+			);
+			return ask('/api/enter/finish', await startAuthentication({ optionsJSON }));
+		});
+
+	/** Changes the name of whoever is signed in. True when it worked. */
+	rename = (name: string) => this.#sign(() => ask('/api/name', { name }));
+
+	async #sign(how: () => Promise<{ name: string }>) {
+		if (this.busy) return false;
+		this.busy = true;
+		this.problem = '';
+		try {
+			this.#is((await how()).name);
+			return true;
+		} catch (problem) {
+			const { name, message } = problem as Error;
+			if (name !== 'Error') console.warn(problem);
+			// The browser says the same whether it was closed, timed out, or there's no passkey.
+			this.problem =
+				name === 'NotAllowedError'
+					? 'No passkey was used. You can try again.'
+					: name === 'Error'
+						? message
+						: "This browser couldn't use a passkey.";
+			return false;
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	async leave() {
+		try {
+			await ask('/api/leave', {});
+			this.#is(null);
+			await this.read();
+		} catch (problem) {
+			this.problem = (problem as Error).message;
+		}
+	}
+}
+
+export const board = new Board();

@@ -4,6 +4,7 @@
 	import { session, type Ending } from '#lib/session.svelte.js';
 	import Panel from './Panel.svelte';
 	import Picture from './Picture.svelte';
+	import Standing from './Standing.svelte';
 
 	const { ending }: { ending: Ending } = $props();
 	let copied = $state('Copy result');
@@ -36,6 +37,7 @@
 			Your first score on this night.
 		{/if}
 	</p>
+	<Standing />
 	<dl>
 		<dt>Longest chain</dt>
 		<dd class="number">{ending.longest}</dd>
