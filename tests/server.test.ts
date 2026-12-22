@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { makeNight, nightAt, taleOf } from '../src/lib/game/nights.ts';
 import { RULES } from '../src/lib/game/rules.ts';
@@ -57,6 +57,29 @@ test('the server hands out runs, and counts only what it can play again', async 
 	expect((await finish({ ticket, pace, log: 'a'.repeat(70_000) })).status()).toBe(413);
 });
 
+/**
+ * Lets a test move the clock, drawing 12 pictures a second and not 60. The game still plays every step
+ * in between. Without a graphics card, Safari takes a minute to draw a whole run.
+ */
+async function hurry(page: Page) {
+	await page.clock.install();
+	await page.addInitScript(() => {
+		globalThis.requestAnimationFrame = (draw) =>
+			window.setTimeout(() => draw(performance.now()), 80);
+		globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+	});
+}
+
+/** Plays a run in which nobody types, so the granary is soon empty. */
+async function lose(page: Page) {
+	await page.clock.runFor(1100);
+	await expect(page.getByText('Night')).toBeVisible();
+	await expect(async () => {
+		await page.clock.runFor(8000);
+		await expect(page.getByText('The granary is empty')).toBeVisible({ timeout: 50 });
+	}).toPass();
+}
+
 test('the menu asks the server for a run', async ({ page }) => {
 	const answer = page.waitForResponse('**/api/runs');
 	await page.goto('/harvest-watch');
@@ -68,19 +91,13 @@ for (const [name, answers] of [
 	['a run without the server can still be played', false]
 ] as const)
 	test(name, async ({ page }) => {
-		await page.clock.install();
+		await hurry(page);
 		await page.route('**/api/runs', async (route) =>
 			answers ? route.fulfill({ json: await handOut(minutesAgo(20)) }) : route.abort()
 		);
 		await page.goto('/harvest-watch');
 		await page.getByRole('button', { name: 'play' }).click();
-		await page.clock.runFor(1100);
-		await expect(page.getByText('Night')).toBeVisible();
-		// Nobody types, so the granary is soon empty.
-		await expect(async () => {
-			await page.clock.runFor(8000);
-			await expect(page.getByText('The granary is empty')).toBeVisible({ timeout: 50 });
-		}).toPass();
+		await lose(page);
 		await expect(
 			page.getByText(answers ? 'Put it on the board' : "This one wasn't checked")
 		).toBeVisible();
@@ -132,19 +149,12 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 			postData: JSON.stringify({ ...route.request().postDataJSON(), log: runs.shift()!.log })
 		})
 	);
-	const lose = async () => {
-		await page.clock.runFor(1100);
-		await expect(async () => {
-			await page.clock.runFor(8000);
-			await expect(page.getByText('The granary is empty')).toBeVisible({ timeout: 50 });
-		}).toPass();
-	};
 	const row = page.locator('tr.you');
 
-	await page.clock.install();
+	await hurry(page);
 	await page.goto('/harvest-watch');
 	await page.getByRole('button', { name: 'play' }).click();
-	await lose();
+	await lose(page);
 	await page.getByRole('button', { name: 'Put it on the board' }).click();
 	await page.getByLabel('Your name on the board').fill('admin');
 	await page.getByRole('button', { name: 'Save with a passkey' }).click();
@@ -161,7 +171,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	for (const shown of [good, good]) {
 		await page.getByRole('button', { name: 'Back to the menu' }).click();
 		await page.getByRole('button', { name: 'play' }).click();
-		await lose();
+		await lose(page);
 		await page.clock.runFor(200);
 		await expect(page.getByText(`${name}, you're number`)).toBeVisible();
 		await page.getByRole('button', { name: 'See the board' }).click();
