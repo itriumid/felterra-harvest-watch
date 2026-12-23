@@ -1,6 +1,6 @@
 # Felterra: Harvest Watch
 
-A browser typing game: a new tale every night, and new words every run. The local prototype in this folder plays it; there are no accounts, leaderboard or server yet. The first drawings are in `style/`.
+A browser typing game: a new tale every night, and new words every run. The first drawings are in `style/`.
 
 ## The story
 
@@ -18,10 +18,13 @@ Nobody is hurt, and nobody is the villain. Everyone is equal in Felterra, includ
 
 ## A night
 
-1. **Title.** The game's name and three words to type: play, learn, records. No story here.
+1. **Title.** The game's name, and a wall of words to type: play, endless, learn, board, wiki, and records once there are any. The words stay bare; what they mean comes up when one is hovered, focused or held. No story here.
 2. **Six scenes and a finale.** Dusk to deep night. After three of them, pick one of three charms: the storyteller's instruments and tricks. There are ten, none is offered twice in a night, and each one stands beside the granary and can be seen doing its work.
 3. **The finale** is the guest who won't sit down, carrying the tale's last sentence. A different guest for different tales.
-4. **Dawn.** The lamp goes out, the screen turns pale, and the listeners you won over eat together. More listeners, a fuller scene.
+4. **The swarm,** once, right after the last guest. A great flock passes on its way south, more than anyone can answer. It never takes rice: the cats carry the sacks to safety first, and whoever isn't answered flies straight on. It can only be won from.
+5. **Dawn.** The lamp goes out, the screen turns pale, and the listeners you won over eat together. More listeners, a fuller scene.
+
+Endless has no dawn. The swarm comes after every fifth scene, and the last guest leads every tenth.
 
 Tales are short and written by hand: a title, an opening line, a finale and a closing line. The words of the night suit its tale. They don't form a readable story, and we don't pretend they do.
 
@@ -30,6 +33,7 @@ Tales are short and written by hand: a title, an opening line, a finale and a cl
 - **A lamplit cloth screen.** Everything on it is a dark silhouette with holes cut for the light. Jointed limbs, visible rods.
 - **Nothing competes with the words.** They sit on cream labels, clear of the dark puppets, and a word that would carry the chain on has a gold one. Scenery stays low in contrast.
 - **Gold is the lamp's own color, and it means the chain:** the thread, the letter to carry on from, and the words that would. In menus it marks what's chosen. No outlines.
+- **Carved wood.** Menus, cards, buttons and labels are square, their corners cut in steps, like the carved wall panels inside a Javanese house. Panels are a lit cloth in a carved frame.
 - **The night is the clock.** Amber at dusk, red, deep plum, then pale dawn.
 - **The audience is the score you can see.** It starts empty and fills up.
 - **Our own characters.** Inspired by the craft of Javanese and Balinese shadow puppets, without copying their sacred or traditional figures.

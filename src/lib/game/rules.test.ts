@@ -14,6 +14,7 @@ import {
 	target,
 	FAR,
 	SACKS,
+	SACK_WORTH,
 	CHARMS,
 	CHARM_AFTER,
 	MOST,
@@ -48,7 +49,7 @@ test('the same letters score what they always did, or RULES has gone up', () => 
 	);
 	assert.deepEqual(
 		{ rules: RULES, scores },
-		{ rules: 3, scores: [66765, 64240, 79130, 67265, 58845, 71445] }
+		{ rules: 4, scores: [32385, 40645, 70660, 58500, 33830, 34620] }
 	);
 });
 
@@ -101,11 +102,17 @@ test('when nobody can carry the chain on, the next guest does, and soon', () => 
 	}
 });
 
-test('the flock takes no rice, breaks no chain, and leaves', () => {
-	const run = newRun(makeNight(1));
-	Object.assign(run, { next: 99, links: 5, chain: ['reed'] });
+/** A run with nobody left in this scene. */
+function atTheEndOf(scene: number, endless = false) {
+	const run = newRun(makeNight(1), 'keyboard', endless);
+	Object.assign(run, { scene, next: 99, links: 5, chain: ['reed'] });
+	return run;
+}
+
+test('the swarm takes no rice, breaks no chain, and passes on into dawn', () => {
+	const run = atTheEndOf(6);
 	step(run);
-	assert.equal(run.swarm, 14);
+	assert.equal(run.swarm, 20);
 	while (!run.guests.length) step(run);
 	run.guests[0].word = 'owl'; // it doesn't follow
 	say(run, 'owl');
@@ -118,10 +125,42 @@ test('the flock takes no rice, breaks no chain, and leaves', () => {
 	say(run, 'reef');
 	assert.equal(run.links, 6);
 	assert.equal(run.score, 30 + 40 * 6);
+	run.events.length = 0;
 	while (run.phase === 'playing') step(run);
-	assert.equal(run.phase, 'charm');
+	assert.equal(run.events.filter((event) => event.type === 'passed').length, 18);
+	assert.ok(!run.events.some((event) => event.type === 'stole' || event.type === 'turned'));
+	assert.equal(run.dawn, true);
 	assert.equal(run.sacks, SACKS);
 	assert.equal(run.links, 6);
+	assert.equal(run.score, 30 + 40 * 6 + SACKS * SACK_WORTH);
+});
+
+test('the swarm comes once a night, and every fifth scene of an endless telling', () => {
+	const after = (endless: boolean, scenes: number) =>
+		Array.from({ length: scenes }, (_, scene) => scene).filter((scene) => {
+			const run = atTheEndOf(scene, endless);
+			step(run);
+			return run.swarm !== null;
+		});
+	assert.deepEqual(after(false, 7), [6]);
+	assert.deepEqual(after(true, 20), [4, 9, 14, 19]);
+});
+
+test('the last guest leads every tenth scene of an endless telling', () => {
+	const run = newRun(makeNight(1), 'keyboard', true);
+	const led: number[] = [];
+	for (let scene = 1; scene < 30; scene++) {
+		Object.assign(run, { next: 99, guests: [], swarm: null, phase: 'playing' });
+		while (run.scene < scene) {
+			step(run);
+			run.guests = [];
+			if (run.phase === 'charm') choose(run, offered(run)[0]);
+		}
+		const leaders = run.coming.filter((coming) => coming.sentence);
+		if (leaders.length) led.push(scene + 1);
+		assert.isAtMost(leaders.length, 1);
+	}
+	assert.deepEqual(led, [10, 20, 30]);
 });
 
 test('every charm is offered before any comes back, whatever is chosen', () => {

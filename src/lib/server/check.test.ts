@@ -51,8 +51,10 @@ test('an edited recording changes the score or is refused, and never brings one 
 	assert.isBelow((cut as typeof run).score, run.score);
 
 	// This one stops at the cards, so it never ended.
+	const cards = run.log.findIndex(([, what]) => what === 'charm');
+	assert.isAbove(cards, 0);
 	assert.equal(
-		check(ticket(), { pace: 'keyboard', log: run.log.slice(0, 40), endless: false }, now),
+		check(ticket(), { pace: 'keyboard', log: run.log.slice(0, cards), endless: false }, now),
 		"the recording doesn't play"
 	);
 

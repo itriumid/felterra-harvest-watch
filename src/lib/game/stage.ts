@@ -12,7 +12,7 @@ import {
 	type Happening,
 	type Run
 } from './rules.ts';
-import { puppet, granary, sack, listener, INK, TOP, type Listener } from './puppets.ts';
+import { cat, puppet, granary, sack, listener, INK, TOP, type Listener } from './puppets.ts';
 import { emblem } from './charms.ts';
 import { seeded, type Kind } from './nights.ts';
 
@@ -61,6 +61,15 @@ const SAYS: Partial<Record<Charm, string>> = {
 	echo: 'Echo'
 };
 
+/** What's told while the swarm passes, and from which second. */
+const FLIGHT: [number, string][] = [
+	[0, 'A great flock is flying south.'],
+	[2, 'The cats carry the rice away, to be safe.'],
+	[5.2, 'They only pass over. Catch any words you can.']
+];
+/** How fast a cat goes, how fast with a sack, and how long after the first words they come. */
+const [LIGHT, LADEN, COMING] = [480, 270, 1.3];
+
 interface Place {
 	x: number;
 	y: number;
@@ -75,7 +84,7 @@ interface Point {
 }
 /** Something passing: a guest leaving, a mark floating up, a wave, or a thread between two guests. */
 type Passing = { from: number; lasts: number } & (
-	| { is: 'guest'; guest: Guest; place: Place; to?: Point; sack?: boolean }
+	| { is: 'guest'; guest: Guest; place: Place; to?: Point; sack?: boolean; on?: boolean }
 	| {
 			is: 'mark';
 			mark: string;
@@ -135,6 +144,8 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	let going: Passing[] = []; // guests on their way out of the play, and short-lived marks
 	let seats: { kind: Listener; from: number }[] = [];
 	let fallen: { words: string[]; from: number } | null = null;
+	/** When the cats came for the rice, and when they brought it back. */
+	let haul: { from: number; home: number | null } | null = null;
 	let spoken: Point | null = null; // where the last finished word was
 	const gained = new Map<Charm, Point & { from: number }>(); // when each charm was taken, and from where on the page
 	const flares = new Map<Charm, number>(); // when each charm last did something
@@ -286,6 +297,124 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		};
 	}
 
+	/** A label's outline, its corners cut square like the carved menus. */
+	function carve(x: number, y: number, width: number, height: number) {
+		const cut = height * 0.13;
+		const [right, low] = [x + width, y + height];
+		context.beginPath();
+		context.moveTo(x + cut, y);
+		for (const [px, py] of [
+			[right - cut, y],
+			[right - cut, y + cut],
+			[right, y + cut],
+			[right, low - cut],
+			[right - cut, low - cut],
+			[right - cut, low],
+			[x + cut, low],
+			[x + cut, low - cut],
+			[x, low - cut],
+			[x, y + cut],
+			[x + cut, y + cut]
+		])
+			context.lineTo(px, py);
+		context.closePath();
+	}
+
+	/** The rice by the granary. While the swarm passes, the cats carry it off to the left and back again. */
+	function rice(count: number, light: string) {
+		const { tall, bottom } = view;
+		const scale = tall ? 0.78 : 0.9;
+		for (let index = 0; index < SACKS; index++) {
+			const stands = tall ? 40 + index * 50 : 278 + index * 56;
+			const y = bottom - 34;
+			const full = index < count;
+			const put = (x: number, up = 0) => sack(context, { x, y: y - up, scale, light, full: true });
+			if (!haul || !full) {
+				sack(context, { x: stands, y, scale, light, full });
+				continue;
+			}
+			const away = haul.home === null;
+			if (calm.matches) {
+				if (!away) put(stands);
+				continue;
+			}
+			const time = clock - (haul.home ?? haul.from + COMING) - index * 0.14;
+			// The way is shorter on a tall screen, so they take their time.
+			const [empty, loaded] = tall ? [LIGHT / 2, LADEN / 2] : [LIGHT, LADEN];
+			const reach = (stands + 70) / (away ? empty : loaded);
+			const there = time >= reach;
+			// Out with empty paws and back laden, or the other way around.
+			const x = there
+				? stands - (time - reach) * (away ? loaded : empty)
+				: Math.max(0, time) * (away ? empty : loaded) - 70;
+			const laden = away === there;
+			if (away ? !there : there) put(stands);
+			if (x < -100) continue;
+			const step = Math.abs(Math.sin(clock * 9 + index)) * 5;
+			if (laden) put(x + (there ? 24 : -24) * scale, 34 + step);
+			context.save();
+			context.translate(x, y - 24 * scale - step);
+			if (!there) context.scale(-1, 1);
+			cat(context, { x: 0, y: 0, scale, light, sway: clock * 9 + index });
+			context.restore();
+		}
+	}
+
+	/** The rest of the swarm, far off and without words: long skeins crossing the whole sky. */
+	function skeins() {
+		if (!haul || calm.matches) return;
+		const time = clock - haul.from;
+		const random = seeded(7);
+		context.save();
+		context.strokeStyle = INK;
+		context.lineCap = context.lineJoin = 'round';
+		for (let skein = 0; skein < 13; skein++) {
+			const [start, high] = [skein * 0.85 + random(), 0.06 + random() * 0.42];
+			const [speed, size] = [190 + random() * 130, 9 + random() * 9];
+			for (let bird = 0; bird < 9; bird++) {
+				const [row, side] = [Math.ceil(bird / 2), bird % 2 ? 1 : -1];
+				const x = view.width + 60 - (time - start) * speed + row * size * 3.4;
+				if (x < -60 || x > view.width + 60) continue;
+				const y = view.top + view.span * high + side * row * size * 1.3;
+				const flap = Math.sin(clock * 8 + bird * 1.3 + skein) * size * 0.6;
+				context.globalAlpha = 0.2 + size / 50;
+				context.lineWidth = size * 0.26;
+				context.beginPath();
+				context.moveTo(x - size, y - flap);
+				context.quadraticCurveTo(x - size * 0.4, y - flap * 0.3, x, y);
+				context.quadraticCurveTo(x + size * 0.4, y - flap * 0.3, x + size, y - flap);
+				context.stroke();
+			}
+		}
+		context.restore();
+	}
+
+	/** The tale's words for the swarm, clear of the birds and their words. */
+	function flight() {
+		if (!haul) return;
+		const time = clock - (haul.home ?? haul.from);
+		const [from, line] =
+			haul.home === null
+				? FLIGHT.findLast(([since]) => time >= since)!
+				: time < 1.8
+					? [0, 'And every sack comes home.']
+					: [0, ''];
+		if (!line) return;
+		context.save();
+		context.globalAlpha = Math.min(1, (time - from) / 0.3 + 0.01);
+		context.textAlign = 'center';
+		context.textBaseline = 'middle';
+		context.font = `${view.tall ? 34 : 36}px ${CARVED}`;
+		const width = context.measureText(line).width + 56;
+		const y = view.top + view.span * (view.tall ? 0.63 : 0.7);
+		context.fillStyle = INK;
+		carve(view.width / 2 - width / 2, y - 32, width, 64);
+		context.fill();
+		context.fillStyle = CREAM;
+		context.fillText(line, view.width / 2, y + 1);
+		context.restore();
+	}
+
 	function placeOf(guest: Pick<Guest, 'id' | 'kind' | 'at' | 'lane'>): Place {
 		const { width, door, top, span, size } = view;
 		const push = pushed.get(guest.id);
@@ -354,8 +483,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			// Light, so it stands clear of the dark puppets. Gold is only ever the chain: here, a word
 			// that would carry it on.
 			context.fillStyle = carries ? GOLD : CREAM;
-			context.beginPath();
-			context.roundRect(x, y, width, height, height / 2);
+			carve(x, y, width, height);
 			context.fill();
 			const typedWidth = wordWidth - context.measureText(guest.word.slice(typed.length)).width;
 			if (typed) {
@@ -399,8 +527,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				const middle = Math.min(view.width - half - 22, Math.max(half + 22, x + width / 2));
 				const low = y + height + size * 0.7;
 				context.fillStyle = INK;
-				context.beginPath();
-				context.roundRect(middle - half - 14, low - size * 0.52, half * 2 + 28, size, size / 2);
+				carve(middle - half - 14, low - size * 0.52, half * 2 + 28, size);
 				context.fill();
 				context.fillStyle = CREAM;
 				context.fillText(says, middle, low);
@@ -456,8 +583,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				const height = view.tall ? 50 : 46;
 				const left = Math.max(8, x - (headWidth + tailWidth) / 2 - 16);
 				context.fillStyle = INK;
-				context.beginPath();
-				context.roundRect(left, y - height / 2, headWidth + tailWidth + 38, height, height / 2);
+				carve(left, y - height / 2, headWidth + tailWidth + 38, height);
 				context.fill();
 				context.fillStyle = GOLD;
 				context.beginPath();
@@ -466,7 +592,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 					y - height / 2 + 5,
 					tailWidth + 16,
 					height - 10,
-					12
+					3
 				);
 				context.fill();
 				context.textBaseline = 'middle';
@@ -605,17 +731,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				});
 			}
 		}
-		if (event.type === 'swarm')
-			for (const [index, mark] of ['Here comes the flock!', 'They take no rice'].entries())
-				going.push({
-					is: 'mark',
-					mark,
-					scale: index ? 1 : 1.7,
-					x: view.width / 2,
-					y: view.top + view.span * 0.42 + index * 56,
-					from: clock,
-					lasts: 2.6
-				});
+		if (event.type === 'swarm') haul = { from: clock, home: null };
 		if (event.type === 'word' && guest) {
 			const place = placeOf(guest);
 			spoken = place;
@@ -650,6 +766,8 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				lasts: 1.1,
 				sack: true
 			});
+		if (event.type === 'passed' && guest)
+			going.push({ is: 'guest', guest, place: placeOf(guest), from: clock, lasts: 1.9, on: true });
 		if (event.type === 'turned' && guest)
 			going.push({ is: 'guest', guest, place: placeOf(guest), from: clock, lasts: 1.1 });
 		if (event.type === 'broke') {
@@ -753,14 +871,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			scale: size * (tall ? 0.95 : 1)
 		};
 		granary(context, { ...house, light });
-		for (let index = 0; index < SACKS; index++)
-			sack(context, {
-				x: tall ? 40 + index * 50 : 278 + index * 56,
-				y: bottom - 34,
-				scale: tall ? 0.78 : 0.9,
-				light,
-				full: index < (run?.sacks ?? SACKS)
-			});
+		if (run && run.swarm !== null) haul ??= { from: clock - 9, home: null };
+		else if (haul && haul.home === null) haul.home = clock;
+		if (run && seen) skeins();
+		rice(run?.sacks ?? SACKS, light);
 
 		going = going.filter((one) => clock - one.from < one.lasts);
 		if (run && seen) kit(run, light);
@@ -801,6 +915,14 @@ export function makeStage(canvas: HTMLCanvasElement) {
 						x: place.x + (one.to.x - place.x) * ease(share) * 0.5,
 						y: place.y + (bottom + 60 - place.y) * share ** 2,
 						scale: place.scale * (1 - share * 0.35)
+					});
+				else if (one.on)
+					// Straight on, over the granary's roof and away.
+					puppet(context, one.guest.kind, {
+						...place,
+						light,
+						x: place.x - share * (view.door + 220),
+						y: place.y - share ** 2 * 70 + Math.sin(clock * 2.6 + one.guest.id) * 7
 					});
 				else {
 					context.save();
@@ -868,6 +990,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			for (const one of plaques.reverse()) one.paint();
 			context.textAlign = 'center';
 			marks(false);
+			flight();
 		}
 		context.restore();
 
@@ -905,7 +1028,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		reset() {
 			going = [];
 			seats = [];
-			fallen = spoken = missed = null;
+			fallen = spoken = missed = haul = null;
 			for (const memory of [lifts, gained, flares, pushed]) memory.clear();
 		},
 		close: () => observer.disconnect(),

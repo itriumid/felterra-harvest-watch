@@ -217,6 +217,36 @@ function rhino(tools: Pen, sway: number, light: string) {
 	flower(-40, 0, 13);
 }
 
+/** A cat of the village, upright and leaning into a load on their back. */
+export function cat(
+	context: Drawing,
+	{ x, y, scale, light, sway }: Spot & { light: string; sway: number }
+) {
+	context.save();
+	context.translate(x, y);
+	context.scale(scale, scale);
+	const tools = pen(context, light);
+	const { fill, line, dot, petal, flower, joint } = tools;
+	const swing = Math.sin(sway) * 26;
+	line('M16 26Q46 34 48 8Q48 -8 60 -10', 7);
+	for (const [hip, angle] of [
+		[10, swing],
+		[-4, -swing]
+	])
+		joint(hip, 28, angle, () => line(`M${hip} 28L${hip + 2} 52L${hip - 10} 55`, 10));
+	fill('M-20 -24C-28 6 -22 34 2 38C26 34 26 4 12 -24Z');
+	// Arms up and back, holding on to the sack.
+	line('M-12 -12L-32 -20L-14 -40', 7);
+	fill(
+		'M-58 -46C-58 -60 -50 -68 -52 -88L-36 -72Q-26 -76 -16 -72L-2 -88C-2 -70 4 -62 2 -46C0 -30 -14 -22 -28 -22C-44 -22 -58 -30 -58 -46Z'
+	);
+	petal(-50, -50, 16, 4, -8);
+	dot(-42, -51, 2.4, INK);
+	line('M-56 -36L-42 -36M-55 -30L-43 -32', 1.8, light);
+	flower(0, 10, 13);
+	context.restore();
+}
+
 const DRAW = { crow, monkey, boar, rhino };
 /** Where the top of each puppet is, for the word it carries. */
 export const TOP: Record<Kind, number> = { crow: 104, monkey: 130, boar: 100, rhino: 104 };

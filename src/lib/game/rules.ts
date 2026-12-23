@@ -23,7 +23,7 @@ export type Happening =
 	| { type: 'lit'; charm: Charm }
 	| { type: 'echo'; id: number; word: string; worth: number }
 	| { type: 'sat'; id: number; kind: Kind }
-	| { type: 'turned' | 'stole'; id: number }
+	| { type: 'turned' | 'stole' | 'passed'; id: number }
 	| { type: 'scene'; scene: number };
 /** A letter, "-" for letting go of a word, or a charm that was chosen; each at its tick. */
 export type Entry = [tick: number, letter: string] | [tick: number, what: 'charm', charm: Charm];
@@ -71,7 +71,9 @@ export interface Run {
  * Goes up by one whenever the same letters could score differently: a change here, in the words, or in
  * how a night is made. The server refuses runs played by other rules. A test notices a missed one.
  */
-export const RULES = 3;
+export const RULES = 4;
+/** The first rules whose scores compare with today's. The boards leave out runs from before. */
+export const COMPARES_SINCE = 4;
 export const TICKS = 60;
 /** The way a guest walks: from FAR, where they come in, down to 0, the granary's door. */
 export const FAR = 1000;
@@ -80,7 +82,7 @@ export const SACK_WORTH = 400;
 /** A word pays as many times over as its chain is long, up to this. */
 export const MOST = 20;
 /** Ticks everyone stops to listen when a word carries the chain on. */
-const HUSH = 45;
+export const HUSH = 45;
 /** Charms are offered after these scenes, counted from 0. Only an endless telling gets to the last two. */
 export const CHARM_AFTER = [0, 2, 4, 7, 10];
 /** How often a new guest's word follows one that's in sight, when the chain doesn't need them more. */
@@ -90,10 +92,12 @@ const NEAR = 0.25;
 /** How soon a guest who hurries comes. */
 const SOON = 24;
 
-// Between two scenes the whole flock comes at once, more than anyone can answer. It's all to win: they
-// take no rice, and a word that doesn't follow leaves the chain as it was and pays only for itself.
+// Once a night, after its last guest, a whole flock passes over at once, more than anyone can answer.
+// It's all to win: they take no rice, and a word that doesn't follow leaves the chain as it was and
+// pays only for itself. An endless telling has no last guest, so there it comes every few scenes.
+export const SWARM_EVERY = 5;
 const FLOCK = 14;
-const LARGEST_FLOCK = 20;
+export const LARGEST_FLOCK = 20;
 const FLOCK_APART = 22;
 /** Seconds the flock takes to reach the granary. */
 const FLOCK_CROSSING = 5;
@@ -108,7 +112,9 @@ const GREEDY = 4;
 export const LIT = 320;
 
 /** Seconds each kind takes to reach the granary, before the scenes quicken. */
-const CROSSING: Record<Kind, number> = { crow: 17, monkey: 23, boar: 36, rhino: 46 };
+export const CROSSING: Record<Kind, number> = { crow: 17, monkey: 23, boar: 36, rhino: 46 };
+/** How many sacks each kind leaves with. */
+export const TAKES: Record<Kind, number> = { crow: 1, monkey: 1, boar: 1, rhino: 2 };
 /** How far one finished word of the finale's sentence sends its guest back. */
 const TAKEN_ABACK = 34;
 /** Thumbs are slower: guests walk and arrive at this share of the pace. */
@@ -327,7 +333,7 @@ function openScene(run: Run) {
 	run.scene++;
 	run.coming =
 		run.endless && run.scene >= run.night.scenes.length - 1
-			? makeScene(run.night.seed, run.scene)
+			? makeScene(run.night.seed, run.scene, run.night.tale)
 			: run.night.scenes[run.scene];
 	run.next = 0;
 	run.wait = PAUSE;
@@ -403,7 +409,7 @@ export function step(run: Run) {
 			run.sloppy = false;
 		}
 		if (run.swarm !== null) {
-			run.events.push({ type: 'turned', id: guest.id });
+			run.events.push({ type: 'passed', id: guest.id });
 			continue;
 		}
 		if (run.scarecrows > 0) {
@@ -412,7 +418,7 @@ export function step(run: Run) {
 			lit(run, 'scarecrow');
 			continue;
 		}
-		run.sacks = Math.max(0, run.sacks - (guest.kind === 'rhino' ? 2 : 1));
+		run.sacks = Math.max(0, run.sacks - TAKES[guest.kind]);
 		run.events.push({ type: 'stole', id: guest.id });
 		if (!run.sacks) return finishNight(run, false);
 	}
@@ -443,14 +449,19 @@ export function step(run: Run) {
 			run.early = 0;
 		}
 	} else if (!run.guests.length) {
-		if (!run.endless && run.scene === run.night.scenes.length - 1) return finishNight(run, true);
+		if (!swarms(run)) return endScene(run);
 		run.swarm = Math.min(LARGEST_FLOCK, FLOCK + run.scene);
 		run.wait = PAUSE;
 		run.events.push({ type: 'swarm' });
 	}
 }
 
+const last = (run: Run) => !run.endless && run.scene === run.night.scenes.length - 1;
+/** Does the swarm come once this scene's guests are gone? */
+const swarms = (run: Run) => (run.endless ? (run.scene + 1) % SWARM_EVERY === 0 : last(run));
+
 function endScene(run: Run) {
+	if (last(run)) return finishNight(run, true);
 	if (!CHARM_AFTER.includes(run.scene)) return openScene(run);
 	run.phase = 'charm';
 	run.events.push({ type: 'charm' });
