@@ -14,7 +14,8 @@
 
 	let open = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	/** The keyboard is on the control, so the mouse passing by doesn't take the words away. */
+	/** The words stay while either the mouse or the keyboard is on the control. */
+	let hovered = false;
 	let focused = false;
 	/** A finger held it open, so letting go isn't a press. */
 	let held = false;
@@ -59,8 +60,17 @@
 <span
 	class={['about', side]}
 	role="presentation"
-	onpointerenter={(event) => rests(event) && soon(true, 250)}
-	onpointerleave={(event) => rests(event) && !focused && soon(false, 150)}
+	onpointerenter={(event) => {
+		if (!rests(event)) return;
+		hovered = true;
+		soon(true, 250);
+	}}
+	onpointerleave={(event) => {
+		if (!rests(event)) return;
+		hovered = false;
+		if (focused) clearTimeout(timer);
+		else soon(false, 150);
+	}}
 	onpointerdown={touch}
 	onpointerup={lift}
 	onpointercancel={lift}
@@ -73,7 +83,7 @@
 	}}
 	onfocusout={() => {
 		focused = false;
-		close();
+		if (!hovered) close();
 	}}
 >
 	{@render children(id)}

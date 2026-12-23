@@ -1000,12 +1000,13 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		context.restore();
 
 		// Whoever is listening, back row first. Tompel's village always sends one cat.
-		const everyone: { kind: Listener; from: number }[] = run
-			? [{ kind: 'cat', from: -9 }, ...seats]
-			: [];
 		// Three rows are all there's room for. In a long night the newest take the oldest's seats.
-		const drawn = everyone.map((seat, index) => ({ ...seat, ...seatFor(index) })).slice(-SEATS);
-		for (const seat of drawn.sort((first, second) => first.row - second.row)) {
+		const first = Math.max(0, seats.length - SEATS);
+		const drawn = seats
+			.slice(first)
+			.map((seat, index) => ({ ...seat, ...seatFor(first + index + 1) }));
+		if (run && !first) drawn.unshift({ kind: 'cat', from: -9, ...seatFor(0) });
+		for (const seat of drawn.sort((one, other) => one.row - other.row)) {
 			const up = ease((clock - seat.from) / 0.7);
 			if (clock < seat.from) continue;
 			const nod = calm.matches ? 0 : Math.sin(clock * 1.1 + seat.x) * 1.5;

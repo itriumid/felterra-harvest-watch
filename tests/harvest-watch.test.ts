@@ -176,6 +176,13 @@ test('what a menu word means comes up on hover, on focus and when held', async (
 	await page.mouse.move(2, 2);
 	await page.waitForTimeout(300);
 	await expect(tip).toContainText('how a chain works');
+	// Nor does the keyboard leaving take it from the mouse.
+	await page.getByRole('button', { name: 'learn' }).hover();
+	await page.waitForTimeout(300);
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await expect(tip).toContainText('how a chain works');
+	await page.mouse.move(2, 2);
+	await expect(tip).toHaveCount(0);
 
 	// Escape puts it away without carrying on a stopped game.
 	await page.keyboard.type('play');
