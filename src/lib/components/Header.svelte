@@ -179,6 +179,9 @@
 		.count {
 			display: grid;
 			justify-items: end;
+			align-content: center;
+			/* Always room for both, or the stage below would change size with every chain. */
+			min-height: 2.8rem;
 			line-height: 1.3;
 		}
 		.count span {

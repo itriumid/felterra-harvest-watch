@@ -350,6 +350,33 @@ test('the stage survives having no size', async ({ page }) => {
 		.toBeGreaterThan(200);
 });
 
+test('the stage is never empty, and a chain leaves its size alone', async ({ page, isMobile }) => {
+	await page.clock.install();
+	await open(page, `?seed=1&auto=60${isMobile ? '&touch' : ''}`);
+	const stage = page.locator('canvas[data-stage]');
+	const chain = page.getByText(/^Chain of/);
+	const height = () => stage.evaluate((one: HTMLCanvasElement) => one.height);
+	await page.clock.runFor(1000);
+	await expect(chain).toHaveCount(0);
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
+	const before = await height();
+	await expect(async () => {
+		await page.clock.runFor(500);
+		await expect(chain).toBeVisible({ timeout: 50 });
+	}).toPass({ timeout: 15_000 });
+	expect(await height()).toBe(before);
+	// With the clock stopped, no frame comes to paint it again.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	const { width, height: tall } = page.viewportSize()!;
+	await page.setViewportSize({ width, height: tall - 40 });
+	await expect.poll(height).not.toBe(before);
+	const alpha = await stage.evaluate(
+		(one: HTMLCanvasElement) =>
+			one.getContext('2d')!.getImageData(one.width / 2, one.height / 3, 1, 1).data[3]
+	);
+	expect(alpha).toBe(255);
+});
+
 test('nothing spills out of the page at any size', async ({ page }) => {
 	await open(page);
 	for (const [width, height] of [

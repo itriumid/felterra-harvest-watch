@@ -185,7 +185,13 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		[canvas.width, canvas.height] = pixels;
 		backdrop = null;
 	}
-	const observer = new ResizeObserver(measure);
+	/** Paints the last picture once more. */
+	let again = () => {};
+	// A new size empties the canvas, and the next frame would come one too late to hide it.
+	const observer = new ResizeObserver(() => {
+		measure();
+		if (!backdrop) again();
+	});
 	observer.observe(canvas);
 	measure();
 
@@ -835,6 +841,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		{ shade, seen = true }: { shade: number; seen?: boolean }
 	) {
 		if (!view.width) return;
+		again = () => draw(run, 0, { shade, seen });
 		clock += elapsed;
 		sky += (shade - sky) * Math.min(1, elapsed * 0.8);
 		if (Math.abs(shade - sky) < 0.01) sky = shade;
