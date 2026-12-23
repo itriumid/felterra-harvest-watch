@@ -83,10 +83,14 @@ async function hurry(page: Page) {
 	});
 }
 
+/** Waits for the last screen to go dark: until then its buttons are found too, though they can't be used. */
+const gone = (page: Page, left = 1) => expect(page.locator('section.panel')).toHaveCount(left);
+
 /** Plays a run in which nobody types, so the granary is soon empty. */
 async function lose(page: Page) {
 	await page.clock.runFor(1100);
-	await expect(page.getByText('Night')).toBeVisible();
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
+	await gone(page, 0);
 	await expect(async () => {
 		await page.clock.runFor(8000);
 		await expect(page.getByText('The granary is empty')).toBeVisible({ timeout: 50 });
@@ -233,7 +237,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 			postData: JSON.stringify({ ...route.request().postDataJSON(), log: runs.shift()!.log })
 		})
 	);
-	const row = page.locator('tr.you');
+	const row = page.locator('section.panel:not([inert]) tr.you');
 
 	await hurry(page);
 	await page.goto('/harvest-watch');
@@ -245,6 +249,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await expect(row).toHaveCount(0);
 	await page.getByRole('button', { name: 'Back to your run' }).click();
 	await page.clock.runFor(3000);
+	await gone(page);
 	await page.getByRole('button', { name: 'Put it on the board' }).click();
 	await page.getByLabel('Your name on the board').fill('admin');
 	await page.getByRole('button', { name: 'Save with a passkey' }).click();
@@ -261,6 +266,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	for (const shown of [good, good]) {
 		await page.getByRole('button', { name: 'Back to your run' }).click();
 		await page.clock.runFor(3000);
+		await gone(page);
 		await page.getByRole('button', { name: 'Tell it again' }).click();
 		await lose(page);
 		await page.clock.runFor(200);
@@ -277,6 +283,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await expect(row).toContainText(name);
 
 	// Tonight is part of all time.
+	await gone(page);
 	await page.getByText('All time', { exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'The best tellers of all time' })).toBeVisible();
 	await expect(row).toContainText(good.score.toLocaleString('en-US'));

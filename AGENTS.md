@@ -135,6 +135,9 @@ Workers Builds deploys `main`, so **anything merged ships.**
   key there.
 - **An upgrade shows its work on the stage,** behind the words and never over them, and `src/lib/kit.ts` says what
   it's doing. A new one needs both.
+- **One lamp lights every screen** (`src/lib/lamp.ts`, `src/app.css`, `light` in `stage.ts`): it goes down on this one
+  and comes up on the next. Nothing waits for it, typing least of all. A screen on its way out is `inert`, and each
+  one is new whenever it comes back (`turn` in the session).
 - **What a control means goes in a `Tip`,** which is also its description for screen readers.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.

@@ -63,6 +63,8 @@ const SAYS: Partial<Record<Charm, string>> = {
 	echo: 'Echo'
 };
 
+/** Seconds the title's company takes to walk off, and the lamp to go down. */
+const [WALK_OFF, DIMS] = [0.45, 0.38];
 /** Seconds a sack takes to come back. */
 const HOPS = 0.75;
 /** The most listeners drawn. Even on a wide screen the rows are full long before, and newer ones sit in front. */
@@ -127,6 +129,12 @@ export interface Before {
 	guests: Map<number, Guest>;
 	chain: string[];
 }
+/** How a telling opens: the title's company walks off, the lamp goes down first, or it's dark already. */
+interface Lamp {
+	company?: boolean;
+	dims?: boolean;
+	dark?: boolean;
+}
 export type Stage = NonNullable<ReturnType<typeof makeStage>>;
 
 export function makeStage(canvas: HTMLCanvasElement) {
@@ -160,6 +168,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	/** When the cats came for the rice, and when they brought it back. */
 	let haul: { from: number; home: number | null } | null = null;
 	let spoken: Point | null = null; // where the last finished word was
+	let lamp: ({ from: number } & Lamp) | null = null; // since it last went down or came up
 	const gained = new Map<Charm, Point & { from: number }>(); // when each charm was taken, and from where on the page
 	const flares = new Map<Charm, number>(); // when each charm last did something
 	const pushed = new Map<number, { by: number; from: number }>(); // guests still sliding back from a push
@@ -833,6 +842,53 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		});
 	}
 
+	/** Who keeps the title screen company, or how far they've walked off. Small phones have room for fewer. */
+	function company(light: string, away = 0) {
+		const { width, top, span, tall } = view;
+		if (canvas.clientHeight <= 420) return;
+		const cast: [Kind, number, number, number][] = tall
+			? [
+					['crow', 0.8, 0.09, 1],
+					['boar', 0.74, 0.86, 3]
+				]
+			: [
+					['crow', 0.77, 0.24, 1],
+					['monkey', 0.93, 0.62, 2],
+					['boar', 0.83, 0.82, 3]
+				];
+		const room = tall && canvas.clientHeight <= 700 ? 1 : cast.length;
+		cast.slice(0, room).forEach(([kind, x, y, id], index) => {
+			// One after another, slowly at first.
+			const gone = Math.max(0, Math.min(1, (away - index * 0.12) / 0.76)) ** 3;
+			const place = placeOf({ kind, id, at: 0, lane: 0 });
+			puppet(context, kind, {
+				...place,
+				x: width * x + gone * width * 0.5,
+				y: top + span * y - (kind === 'crow' ? gone * 90 : 0),
+				sway: place.sway + gone * 14,
+				light
+			});
+		});
+	}
+
+	/** The lamp going down and coming up again. The words are drawn after it, so they're never in the dark. */
+	function glow(since: number, { dims, dark }: Lamp) {
+		if (!dims && !dark) return;
+		const rises = dims ? since - DIMS : since;
+		const lit =
+			rises < 0 ? 1 - 0.94 * (since / DIMS) ** 2 : 0.06 + 0.94 * ease(rises / (dims ? 0.5 : 0.45));
+		if (lit > 0.995) return;
+		const { width, top, span } = view;
+		const reach = 100 + lit * width * 0.8;
+		const [x, y] = [width / 2, top + span * 0.24];
+		const shadow = context.createRadialGradient(x, y, reach * 0.15, x, y, reach);
+		const deep = (1 - lit) * 0.94;
+		shadow.addColorStop(0, `rgb(20 11 11 / ${deep * 0.35})`);
+		shadow.addColorStop(1, `rgb(20 11 11 / ${deep})`);
+		context.fillStyle = shadow;
+		context.fillRect(0, top, width, span);
+	}
+
 	/** The short texts that float up: what words earned, or everything else. */
 	function marks(earned: boolean) {
 		context.textAlign = 'center';
@@ -1068,24 +1124,11 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		rice(run?.sacks ?? SACKS, light);
 
 		if (run && seen) kit(run, light);
-		// The title screen's company; small phones have room for fewer.
-		if (!run && canvas.clientHeight > 420)
-			for (const [kind, x, y, id] of (tall
-				? [
-						['crow', 0.8, 0.09, 1],
-						['boar', 0.74, 0.86, 3]
-					].slice(0, canvas.clientHeight > 700 ? 2 : 1)
-				: [
-						['crow', 0.77, 0.24, 1],
-						['monkey', 0.93, 0.62, 2],
-						['boar', 0.83, 0.82, 3]
-					]) as [Kind, number, number, number][])
-				puppet(context, kind, {
-					...placeOf({ kind, id, at: 0, lane: 0 }),
-					x: width * x,
-					y: top + span * y,
-					light
-				});
+		// The title screen's company, who walk off when a telling begins.
+		const since = lamp ? clock - lamp.from : 9;
+		if (!run) company(light);
+		else if (lamp?.company && since < WALK_OFF) company(light, since / WALK_OFF);
+		if (lamp) glow(since, lamp);
 		if (run && seen) {
 			// The heavy guests are drawn first, so the small ones pass in front.
 			const order: Record<Kind, number> = { rhino: 0, boar: 1, monkey: 2, crow: 3 };
@@ -1229,6 +1272,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		gain(charm: Charm, x: number, y: number) {
 			if (!calm.matches) gained.set(charm, { x, y, from: clock });
 		},
+		/** Lights the stage for what comes next. Nobody has to wait for it: guests only come in later. */
+		light(how: Lamp) {
+			if (!calm.matches) lamp = { ...how, from: clock };
+		},
 		/** Where a charm stands, in pixels of the page. */
 		spotFor(index: number) {
 			const { x, y, radius } = placeFor(index);
@@ -1237,12 +1284,13 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		/** Seats these listeners at once, without their walk. */
 		fill(kinds: Kind[], shade: number) {
 			sky = shade;
+			lamp = null;
 			seats = kinds.map((kind) => ({ kind, from: clock - 9 }));
 		},
 		reset() {
 			going = [];
 			seats = [];
-			fallen = held = caught = doubled = hop = spoken = missed = haul = null;
+			fallen = held = caught = doubled = hop = spoken = missed = haul = lamp = null;
 			for (const memory of [lifts, gained, flares, pushed]) memory.clear();
 		},
 		close: () => observer.disconnect(),

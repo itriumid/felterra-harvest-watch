@@ -17,7 +17,9 @@
 
 	/** Moves between a panel's buttons with the arrow keys. */
 	function walk(by: 1 | -1) {
-		const buttons = [...main.querySelectorAll<HTMLElement>('button, a')];
+		const buttons = [...main.querySelectorAll<HTMLElement>('button, a')].filter(
+			(button) => !button.closest('[inert]') // a panel on its way out
+		);
 		const at = buttons.findIndex((button) => button === document.activeElement);
 		buttons[(at + (at < 0 && by < 0 ? 0 : by) + buttons.length) % buttons.length]?.focus();
 	}
@@ -70,25 +72,29 @@
 	<canvas data-stage {@attach (canvas) => untrack(() => session.start(canvas))}>
 		The shadow play: guests walk toward the granary, each carrying a word to type.
 	</canvas>
-	{#if session.screen === 'title'}
-		<Title />
-	{:else if session.screen === 'board'}
-		<Board />
-	{:else if session.screen === 'join'}
-		<Join />
-	{:else if session.screen === 'records'}
-		<Records />
-	{:else if session.screen === 'lesson'}
-		<Lesson />
-	{:else if session.screen === 'play'}
-		<Kit />
-	{:else if session.screen === 'charm'}
-		<Charms />
-	{:else if session.screen === 'paused'}
-		<Paused />
-	{:else if session.screen === 'ending' && session.ending}
-		<Ending ending={session.ending} />
-	{/if}
+	<!-- New every time. Otherwise a screen that comes back while it's still going dark is the old one, with
+	     whatever it held. -->
+	{#key session.turn}
+		{#if session.screen === 'title'}
+			<Title />
+		{:else if session.screen === 'board'}
+			<Board />
+		{:else if session.screen === 'join'}
+			<Join />
+		{:else if session.screen === 'records'}
+			<Records />
+		{:else if session.screen === 'lesson'}
+			<Lesson />
+		{:else if session.screen === 'play'}
+			<Kit />
+		{:else if session.screen === 'charm'}
+			<Charms />
+		{:else if session.screen === 'paused'}
+			<Paused />
+		{:else if session.screen === 'ending' && session.ending}
+			<Ending ending={session.ending} />
+		{/if}
+	{/key}
 </main>
 {#if session.keysShown}<Keys />{/if}
 

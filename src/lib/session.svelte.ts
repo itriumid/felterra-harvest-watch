@@ -61,6 +61,8 @@ const LESSON = [
 export const LESSON_STEPS = LESSON.length;
 
 class Session {
+	/** How often the screen has changed. Opening the menu on the menu doesn't count. */
+	turn = $state(0);
 	screen = $state<Screen>('title');
 	/** The stage is lit and the menu answers. Until then the page is only a picture of itself. */
 	ready = $state(false);
@@ -165,9 +167,11 @@ class Session {
 		// still hand out the old one, and it mustn't reload that over and over.
 		if (this.#shown) void this.#renew();
 		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
+		const played = !!this.#run;
 		this.#run = null;
 		this.#shuffle();
 		this.#stage?.reset();
+		if (played) this.#stage?.light({ dark: true });
 		this.learned = !!read('learned');
 		this.results = read<Result[]>('runs') ?? [];
 		this.best = this.#bestScore();
@@ -213,6 +217,7 @@ class Session {
 		this.over = false;
 		this.#spare = 0;
 		this.#stage?.reset();
+		this.#stage?.light(this.screen === 'title' ? { company: true, dims: true } : { dark: true });
 		this.#tally();
 		this.#show('play');
 		sound.newSong();
@@ -243,6 +248,7 @@ class Session {
 		sound.wake();
 		this.#run = newRun(this.#night, this.pace);
 		this.#stage?.reset();
+		this.#stage?.light({ company: true });
 		this.#teach(0);
 		this.#show('lesson');
 		sound.newSong();
@@ -449,6 +455,7 @@ class Session {
 	#show(screen: Screen) {
 		this.spelled = '';
 		this.#shown++;
+		if (screen !== this.screen) this.turn++;
 		this.screen = screen;
 	}
 

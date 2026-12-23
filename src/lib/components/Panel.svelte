@@ -1,6 +1,7 @@
 <!-- Whatever is said over the stage: menus, cards, the pause and the ending. -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { dims } from '#lib/lamp.js';
 	import { session } from '#lib/session.svelte.js';
 
 	interface Props {
@@ -11,6 +12,10 @@
 	}
 	const { tone = 'lit', interrupts = false, children }: Props = $props();
 
+	/** If the screen hasn't changed when the panel goes, the whole page is going, and it needn't dim. */
+	const turn = session.turn;
+	/** The light only has an edge while it spreads. After that nothing may be cut off, like a tooltip. */
+	let lighting = $state(true);
 	let settled = $state(false);
 	const guarded = $derived(interrupts && session.pace === 'touch' && !settled);
 
@@ -32,11 +37,19 @@
 	}
 </script>
 
-<section class={['panel', tone, { guarded }]} aria-live="polite" {@attach settle}>
+<section
+	class={['panel', tone, { guarded, lamplit: lighting && tone === 'bare' }]}
+	aria-live="polite"
+	onanimationend={({ animationName }) => {
+		if (animationName === 'lamp-up') lighting = false;
+	}}
+	{@attach settle}
+	out:dims|global={{ duration: session.turn === turn ? 0 : tone === 'bare' ? 200 : 120 }}
+>
 	{#if tone === 'bare'}
 		{@render children()}
 	{:else}
-		<div class="cut cloth">{@render children()}</div>
+		<div class={['cut cloth', { lamplit: lighting }]}>{@render children()}</div>
 	{/if}
 </section>
 
@@ -52,7 +65,7 @@
 		text-align: center;
 		color: var(--ink);
 		background: #140b0b66;
-		animation: lit 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+		animation: dusk 0.24s;
 	}
 	/* A lit cloth in a carved frame, with the stage's red hem above and below. */
 	.cloth {
@@ -87,7 +100,6 @@
 	.bare > :global(*),
 	.cloth > :global(*) {
 		max-width: min(34rem, 100%);
-		animation: lit 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 	.panel :global(p) {
 		font-size: 1.125rem;
@@ -103,10 +115,12 @@
 	.panel :global(.how) {
 		font-size: 1rem;
 	}
-	@keyframes lit {
+	.lamplit {
+		animation: lamp-up 0.22s 0.06s cubic-bezier(0.3, 0.7, 0.4, 1) backwards;
+	}
+	@keyframes dusk {
 		from {
-			opacity: 0;
-			filter: blur(8px);
+			background-color: transparent;
 		}
 	}
 	@media (max-width: 40rem) {
@@ -158,10 +172,12 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.panel,
-		.bare > :global(*),
-		.cloth > :global(*) {
+		.panel {
 			animation: none;
+		}
+		.lamplit {
+			mask: none;
+			animation: fade-in 0.15s;
 		}
 	}
 </style>

@@ -219,8 +219,9 @@ test('the wiki opens from the menu, and leads back', async ({ page, isMobile }) 
 	expect(wider).toBeLessThanOrEqual(0);
 	await page.getByRole('link', { name: 'Back to the game' }).click();
 	await expect(page).toHaveURL(/harvest-watch\/?$/);
+	// The address changes before the page does, and the wiki has a "Fair play" of its own.
+	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	await expect(heading(page)).toBeVisible();
-	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
 });
 
 test('the wiki meets level AA', async ({ page }) => {
@@ -299,6 +300,69 @@ test('an upgrade says what it does, beside the granary and on the pause screen',
 	await expect(page.getByRole('button', { name: 'Carry on' })).toBeInViewport();
 	await press(page, 'Carry on', isMobile);
 	await expect(list).toHaveCount(0);
+});
+
+test('the lamp moves from screen to screen, and nobody waits for it', async ({
+	page,
+	isMobile
+}) => {
+	await page.route('**/api/board*', (route) =>
+		route.fulfill({ json: { night: 1, player: null, rows: [] } })
+	);
+	await open(page);
+	// The menu on its way out can't be pressed or read out, and the next screen is there at once.
+	await press(page, 'board', isMobile);
+	await expect(page.locator('.cloth')).toBeVisible();
+	await expect(page.locator('section.panel:not([inert])')).toHaveCount(1);
+	await expect(panel(page)).toHaveCount(1);
+	// Once lit, the cloth is a light one, and nothing on it is cut off.
+	await expect(page.locator('.lamplit')).toHaveCount(0);
+	const cloth = await page
+		.locator('.cloth')
+		.evaluate((one) => getComputedStyle(one, '::after').backgroundImage);
+	expect(cloth).toContain('rgb(253, 234, 189)');
+	await press(page, 'Back to the menu', isMobile);
+	await expect(heading(page)).toBeVisible();
+	if (isMobile) return;
+	// A screen that comes back before it's gone is a new one, and not the old one lit again.
+	const same = await page.evaluate(async () => {
+		const shown = () => document.querySelector<HTMLElement>('section.panel:not([inert])')!;
+		const type = (word: string) => {
+			for (const key of word) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+		};
+		const frame = () => new Promise(requestAnimationFrame);
+		type('board');
+		await frame();
+		const first = shown();
+		first.querySelector<HTMLElement>('.row button')!.click();
+		await frame();
+		type('board');
+		await frame();
+		return [!!first.querySelector('.cloth'), first.isConnected, first === shown()];
+	});
+	expect(same, 'the first board is still going dark, beside a new one').toEqual([
+		true,
+		true,
+		false
+	]);
+	await page.getByRole('button', { name: 'Back to the menu' }).last().click();
+	await expect(panel(page)).toHaveCount(1);
+	// Letters typed while the menu goes dark belong to the run.
+	await page.keyboard.type(`play${firstWord[0]}`);
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('the lamp goes to the wiki and back with the browser too', async ({ page }) => {
+	await open(page);
+	await page.getByRole('link', { name: 'wiki' }).click();
+	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();
+	await page.goBack();
+	await expect(panel(page)).toHaveCount(1);
+	await page.goForward();
+	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(panel(page)).toHaveCount(1);
 });
 
 test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
