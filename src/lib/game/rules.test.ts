@@ -17,6 +17,7 @@ import {
 	SACK_WORTH,
 	CHARMS,
 	CHARM_AFTER,
+	ECHO_RESTS,
 	MOST,
 	RULES,
 	type Charm,
@@ -49,7 +50,7 @@ test('the same letters score what they always did, or RULES has gone up', () => 
 	);
 	assert.deepEqual(
 		{ rules: RULES, scores },
-		{ rules: 4, scores: [32385, 40645, 70660, 58500, 33830, 34620] }
+		{ rules: 5, scores: [29995, 43143, 60613, 30240, 33175, 34620] }
 	);
 });
 
@@ -304,6 +305,16 @@ test('each charm does what it says', () => {
 	assert.equal(run.guests.length, 0);
 	assert.equal(run.listeners.length, 2);
 
+	run = withWords('reed', 'robin', 'rice', 'rope');
+	run.charms = ['echo'];
+	say(run, 'reed');
+	say(run, 'rice');
+	assert.equal(run.guests.length, 1, 'it rests after an echo');
+	for (let ticks = 0; ticks < ECHO_RESTS; ticks++) step(run);
+	run.guests = withWords('duck', 'dune').guests;
+	say(run, 'duck');
+	assert.equal(run.guests.length, 0, 'and answers again after that');
+
 	run = withWords('reed', 'duck', 'owl', 'tin');
 	run.charms = ['knot'];
 	run.knot = true;
@@ -315,7 +326,7 @@ test('each charm does what it says', () => {
 	run = withWords('reed', 'duck', 'kite', 'eel', 'lamb');
 	run.charms = ['greedy'];
 	for (const word of ['reed', 'duck', 'kite', 'eel', 'lamb']) say(run, word);
-	assert.equal(run.score, 40 + 80 + 120 + 3 * 4 * 2 * 10 + 4 * 5 * 2 * 10);
+	assert.equal(run.score, 40 + 80 + 120 + 3 * 4 * 1.5 * 10 + 4 * 5 * 1.5 * 10);
 
 	run = withWords('reed', 'duck', 'owl');
 	run.charms = ['gong'];

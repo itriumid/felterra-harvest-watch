@@ -60,6 +60,8 @@ export interface Run {
 	charms: Charm[];
 	scarecrows: number;
 	knot: boolean;
+	/** Ticks until Echo can answer again. */
+	rest: number;
 	hush: number;
 	dawn: boolean;
 	log: Entry[];
@@ -71,9 +73,9 @@ export interface Run {
  * Goes up by one whenever the same letters could score differently: a change here, in the words, or in
  * how a night is made. The server refuses runs played by other rules. A test notices a missed one.
  */
-export const RULES = 4;
+export const RULES = 5;
 /** The first rules whose scores compare with today's. The boards leave out runs from before. */
-export const COMPARES_SINCE = 4;
+export const COMPARES_SINCE = 5;
 export const TICKS = 60;
 /** The way a guest walks: from FAR, where they come in, down to 0, the granary's door. */
 export const FAR = 1000;
@@ -104,10 +106,14 @@ const FLOCK_CROSSING = 5;
 export const PAUSE = 110;
 /** Guests to keep in sight, for whoever types fast enough to clear the field. */
 const COMPANY = 3;
-/** The gong sounds every time a chain grows by this much. */
-const GONG = 4;
-/** How long a chain the greedy granary asks for. */
-const GREEDY = 4;
+/** The gong sounds every time a chain grows by this much, and sends everyone this far back. */
+export const GONG = 4;
+const GONG_SENDS = 130;
+/** How long a chain the greedy granary asks for, and how many times over it pays then. */
+export const GREEDY = 4;
+const GREEDY_PAYS = 1.5;
+/** Ticks Echo rests once it has answered. */
+export const ECHO_RESTS = 3 * TICKS;
 /** The lantern's light reaches this far from the granary. */
 export const LIT = 320;
 
@@ -127,12 +133,12 @@ export const CHARMS = {
 	},
 	echo: {
 		name: 'Echo',
-		does: 'A word also wins another guest whose word starts with the same letter, for the same pay.'
+		does: 'A word also wins another guest whose word starts with the same letter, for the same pay. Then it rests for three seconds.'
 	},
 	knot: { name: 'Loose Knot', does: 'Forgives one broken chain in every scene.' },
 	greedy: {
 		name: 'Greedy Granary',
-		does: 'Chains of four or more pay double. Costs one sack now.'
+		does: 'Chains of four or more pay one and a half times as much. Costs one sack now.'
 	},
 	gong: { name: 'The Gong', does: 'Every fourth link sends everyone back a good way.' },
 	saga: { name: 'Long Saga', does: 'Words of seven letters or more count as two links.' },
@@ -174,6 +180,7 @@ export function newRun(night: Night, pace: Pace = 'keyboard', endless = false): 
 		charms: [],
 		scarecrows: 0,
 		knot: false,
+		rest: 0,
 		hush: 0,
 		dawn: false,
 		log: [],
@@ -183,12 +190,17 @@ export function newRun(night: Night, pace: Pace = 'keyboard', endless = false): 
 }
 
 const has = (run: Run, charm: Charm) => run.charms.includes(charm);
+/** Has this charm done all it can for now? */
+export const spent = (run: Run, charm: Charm) =>
+	(charm === 'scarecrow' && !run.scarecrows) ||
+	(charm === 'knot' && !run.knot) ||
+	(charm === 'echo' && run.rest > 0);
 export const lastLetter = (run: Run) => run.chain.at(-1)?.at(-1) ?? null;
 /** Would this guest's word carry the chain on? A sentence always follows on from itself. */
 export const links = (run: Run, guest: Guest) =>
 	run.links > 0 && (guest.word[0] === lastLetter(run) || (!!guest.sentence && guest.said > 0));
 export const multiplier = (run: Run, count = run.links) =>
-	Math.min(MOST, Math.max(1, count)) * (has(run, 'greedy') && count >= GREEDY ? 2 : 1);
+	Math.min(MOST, Math.max(1, count)) * (has(run, 'greedy') && count >= GREEDY ? GREEDY_PAYS : 1);
 /** How many links a guest's word adds. However long a sentence is, all of it is one link. */
 const weight = (run: Run, { word, sentence, said }: Guest) =>
 	sentence && said ? 0 : has(run, 'saga') && word.length >= 7 ? 2 : 1;
@@ -276,7 +288,7 @@ function finish(run: Run, guest: Guest) {
 	run.typed = '';
 	run.sloppy = false;
 	if (has(run, 'gong') && Math.floor(run.links / GONG) > Math.floor(before / GONG)) {
-		for (const other of run.guests) other.at = Math.min(FAR, other.at + 170);
+		for (const other of run.guests) other.at = Math.min(FAR, other.at + GONG_SENDS);
 		run.events.push({ type: 'gong' });
 		lit(run, 'gong');
 	}
@@ -286,13 +298,14 @@ function finish(run: Run, guest: Guest) {
 		return;
 	}
 	seat(run, guest);
-	if (has(run, 'echo')) {
+	if (has(run, 'echo') && !run.rest) {
 		const other = run.guests
 			.filter((one) => !one.sentence && one.word[0] === word[0])
 			.sort((first, second) => first.at - second.at)[0];
 		if (other) {
 			const same = other.word.length * 10 * (spared ? 1 : multiplier(run));
 			run.score += same;
+			run.rest = ECHO_RESTS;
 			run.events.push({ type: 'echo', id: other.id, word: other.word, worth: same });
 			lit(run, 'echo');
 			seat(run, other);
@@ -390,6 +403,7 @@ function arrive(run: Run, coming: Pick<Coming, 'kind' | 'lane' | 'sentence'>) {
 export function step(run: Run) {
 	if (run.phase !== 'playing') return;
 	run.tick++;
+	if (run.rest) run.rest--;
 	const pace = PACE[run.pace];
 	const quicker = 1 + run.scene * 0.07;
 	const listening = run.hush > 0;

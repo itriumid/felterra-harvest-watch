@@ -14,7 +14,7 @@ To run it yourself, it needs Node 24 or newer, and pnpm. Run `pnpm install` and 
 - `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
 - `pnpm test` checks the rules, and `pnpm test:browser` plays the built game in Chrome, Safari's engine and two phones (`npx playwright install` gets the browsers)
 - `pnpm check` and `pnpm lint` check the types and the style
-- `pnpm balance` plays 40 nights with stand-in typists of different speeds and habits; `pnpm balance charms` shows what each upgrade is worth
+- `pnpm balance` plays 40 nights with stand-in typists of different speeds and habits; `pnpm balance charms` shows what each upgrade is worth, until dawn and in endless, against another one from the same offer
 
 Every run has new words. Adding `?seed=5` fixes them, `?night=2` opens another evening's tale, and `?auto=60` plays by itself at 60 words a minute, with `&kit=gong,echo` to start with those upgrades and `&endless` to play without a dawn.
 
@@ -63,7 +63,7 @@ If something goes wrong, fix it with another pull request. A version from before
 There's no page for this yet, only the database. Runs that were too fast or too even wait to be looked at, once a player has put their name on them. Runs nobody claims are deleted after a day.
 
 ```sh
-npx wrangler d1 execute DATABASE --remote --command "SELECT results.id, name, night, pace, score FROM results JOIN players ON players.id = player WHERE state = 'held' AND rules >= 4"
+npx wrangler d1 execute DATABASE --remote --command "SELECT results.id, name, night, pace, score FROM results JOIN players ON players.id = player WHERE state = 'held' AND rules >= 5"
 ```
 
 To approve one, set its `state` to `shown`. Whether it's the player's best is worked out by the board:
