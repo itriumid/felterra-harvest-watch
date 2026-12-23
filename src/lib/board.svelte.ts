@@ -79,6 +79,9 @@ class Board {
 	/** Stops the bot check when the player leaves the name. */
 	#until: AbortSignal | undefined;
 	#asked = 0;
+	/** Looks at the open board are numbered, so a slow one can't replace what a later one brought. */
+	#turn = 0;
+	#newest = 0;
 	/** Goes up whenever someone signs in or out, so an answer from before can be told apart. */
 	#who = 0;
 
@@ -137,11 +140,13 @@ class Board {
 	/** Reads the same board again behind the rows. If that fails, the old rows stay. True when it worked. */
 	async #refresh() {
 		if (!this.rows || this.busy) return false;
-		const [asked, who] = [this.#asked, this.#who];
+		const [asked, who, turn] = [this.#asked, this.#who, ++this.#turn];
 		const board = await this.#fetch().catch(() => null);
 		if (!board) return false;
+		if (turn < this.#newest) return true; // a later look has already answered
 		// The player has moved on to another board, or signed in or out, and that read its own.
 		if (asked !== this.#asked || who !== this.#who) return true;
+		this.#newest = turn;
 		if (board.player !== this.player) this.#is(board.player);
 		this.rows = board.rows;
 		return true;
@@ -152,12 +157,17 @@ class Board {
 			`/api/board?pace=${this.pace}&span=${this.span}&endless=${this.endless}`
 		);
 
-	/** Settles once the run that ended last is checked and saved, or can't be. */
-	sent: Promise<void> = Promise.resolve();
+	/** Settles once every run that ended here is checked and saved, or can't be. */
+	sent: Promise<unknown> = Promise.resolve();
+	#send(work: Promise<void>) {
+		// An earlier run may still be waiting for its bot check when the next one ends.
+		this.sent = Promise.allSettled([this.sent, work]);
+		return work;
+	}
 
 	/** Has the run that just ended checked, and shown if its player is signed in. */
-	stand = (ranked: Ranked | null, run: Run) => (this.sent = this.#stand(ranked, run));
-	save = () => (this.sent = this.#save());
+	stand = (ranked: Ranked | null, run: Run) => this.#send(this.#stand(ranked, run));
+	save = () => this.#send(this.#save());
 
 	async #stand(ranked: Ranked | null, run: Run) {
 		this.#last = null;

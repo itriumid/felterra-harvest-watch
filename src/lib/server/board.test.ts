@@ -78,6 +78,10 @@ test('runs by rules that paid differently are kept, but stay off the boards', as
 	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Siti 900', '2 Wira 800']);
 	assert.deepEqual(await places(1, 'keyboard', null), ['1 Siti 900', '2 Wira 800']);
 	assert.isNull(await saveRun(id, 'Tompel'), 'nobody is told to wait for it');
+	database.prepare("UPDATE results SET state = 'held', player = NULL WHERE id = ?").run(id);
+	assert.isNull(await saveRun(id, 'Tompel'));
+	const { player } = database.prepare('SELECT player FROM results WHERE id = ?').get(id)!;
+	assert.isNull(player, 'it is still nobody’s');
 });
 
 test('endless runs stand on boards of their own', async () => {

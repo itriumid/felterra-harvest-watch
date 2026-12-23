@@ -56,20 +56,21 @@ export type Saved = { place: number; best: number; name: string } | 'held' | nul
 
 /** Puts a checked run on the board for this player, or holds it when someone should look at it first. */
 export async function saveRun(id: string, player: string): Promise<Saved> {
-	// In one step, so a run belongs to whoever saves it first and never changes hands.
+	// In one step, so a run belongs to whoever saves it first and never changes hands. One by earlier
+	// rules, checked just before they changed, has no board to go to and stays nobody's.
 	await env.DATABASE.prepare(
 		`UPDATE results SET player = ?1, state = CASE strange WHEN 1 THEN 'held' ELSE 'shown' END
-		WHERE id = ?2 AND player IS NULL AND EXISTS (SELECT 1 FROM players WHERE id = ?1)`
+		WHERE id = ?2 AND player IS NULL AND rules >= ${COMPARES_SINCE} AND EXISTS (SELECT 1 FROM players WHERE id = ?1)`
 	)
 		.bind(player, id)
 		.run();
 	const run = await env.DATABASE.prepare(
-		'SELECT night, pace, endless, state, rules FROM results WHERE id = ? AND player = ?'
+		`SELECT night, pace, endless, state FROM results
+		WHERE id = ? AND player = ? AND rules >= ${COMPARES_SINCE}`
 	)
 		.bind(id, player)
-		.first<{ night: number; pace: Pace; endless: number; state: string; rules: number }>();
-	// One by earlier rules, checked just before they changed, has no board to go to.
-	if (!run || run.rules < COMPARES_SINCE) return null;
+		.first<{ night: number; pace: Pace; endless: number; state: string }>();
+	if (!run) return null;
 	const which = { span: run.night, pace: run.pace, endless: !!run.endless };
 	const [best] = run.state === 'shown' ? await read(which, player, 'player = ?2') : [];
 	return best ? { place: best.place, best: best.score, name: best.name } : 'held';
