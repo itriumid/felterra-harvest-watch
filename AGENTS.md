@@ -133,6 +133,9 @@ Workers Builds deploys `main`, so **anything merged ships.**
   their buttons come up where the letters were.
 - **The wiki takes its numbers from the rules** (`src/lib/wiki.ts`). Explain a new guest, charm or
   key there.
+- **The last guest is always the `rhino` to the rules.** A tale's `guest` only says who plays the part. A new one
+  needs a puppet, a back, a portrait and a wiki entry that names whose tale it is. No sacred or living religious
+  figures, no wayang characters, no one's property, and no story whose people haven't shared it.
 - **An upgrade shows its work on the stage,** behind the words and never over them, and `src/lib/kit.ts` says what
   it's doing. A new one needs both.
 - **One lamp lights every screen** (`src/lib/lamp.ts`, `src/app.css`, `light` in `stage.ts`): it goes down on this one

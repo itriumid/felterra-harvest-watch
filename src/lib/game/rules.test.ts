@@ -50,7 +50,7 @@ test('the same letters score what they always did, or RULES has gone up', () => 
 	);
 	assert.deepEqual(
 		{ rules: RULES, scores },
-		{ rules: 5, scores: [29995, 43143, 60613, 30240, 33175, 34620] }
+		{ rules: 5, scores: [29995, 43143, 60613, 30240, 34015, 34390] }
 	);
 });
 

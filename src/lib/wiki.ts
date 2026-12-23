@@ -1,6 +1,7 @@
 // What the wiki says, by chapter. Numbers come from the rules themselves, so the two can't disagree.
 
-import { BOSS_EVERY, SCENES, type Kind } from './game/nights.ts';
+import { BOSS_EVERY, SCENES, TALES, type Finale, type Kind } from './game/nights.ts';
+import type { Figure } from './game/puppets.ts';
 import {
 	CHARM_AFTER,
 	CHARMS,
@@ -25,7 +26,7 @@ export interface Entry {
 	/** Paragraphs. */
 	says: string[];
 	charm?: Charm;
-	guest?: Kind | 'swarm';
+	guest?: Figure | 'swarm';
 	/** Short facts, each with its name. */
 	facts?: [name: string, value: string][];
 }
@@ -57,20 +58,41 @@ const sacks = (count: number) => (count === 1 ? '1 sack' : `${count} sacks`);
 const pays = (length: number, chain: number) =>
 	(length * 10 * Math.min(MOST, chain)).toLocaleString('en-US');
 
-function guest(kind: Kind, name: string, says: string[]): Entry {
+const walks = (kind: Kind) => {
 	const walk = (pace: number) => `${Math.round(CROSSING[kind] / pace)} seconds`;
+	return `${walk(PACE.keyboard)}, or ${walk(PACE.touch)} by touch`;
+};
+function guest(kind: WordKind, name: string, says: string[]): Entry {
 	return {
 		id: kind,
 		name,
 		guest: kind,
 		says,
 		facts: [
-			['Words', kind === 'rhino' ? 'The last sentence of the tale' : letters(kind)],
-			['Reaches the granary in', `${walk(PACE.keyboard)}, or ${walk(PACE.touch)} by touch`],
+			['Words', letters(kind)],
+			['Reaches the granary in', walks(kind)],
 			['Leaves with', sacks(TAKES[kind])]
 		]
 	};
 }
+
+/** Someone who comes last. They look different and are told apart by their tales, and play the same. */
+const last = (id: Finale, name: string, says: string[]): Entry => ({
+	id,
+	name,
+	guest: id,
+	says,
+	facts: [
+		[
+			'Comes for',
+			TALES.filter((tale) => tale.guest === id)
+				.map((tale) => tale.title)
+				.join(', ')
+		],
+		['Reaches the granary in', walks('rhino')],
+		['Leaves with', sacks(TAKES.rhino)]
+	]
+});
 
 /** What else is good to know about each charm. */
 const TIPS: Record<Charm, string> = {
@@ -177,10 +199,6 @@ export const CHAPTERS: Chapter[] = [
 			guest('boar', 'Boar', [
 				'Slow, with the longest words. Late in a chain, a boar is worth the most of anyone.'
 			]),
-			guest('rhino', 'Rhino, the last guest', [
-				"The one who won't sit down for a single word. The rhino carries the last sentence of the tale, and you tell it word by word. Each word sends them back a step.",
-				'However long it is, the whole sentence is one link, and it always follows on from itself.'
-			]),
 			{
 				id: 'swarm',
 				name: 'The swarm',
@@ -198,6 +216,30 @@ export const CHAPTERS: Chapter[] = [
 					['Leaves with', 'Nothing']
 				]
 			}
+		]
+	},
+	{
+		id: 'finale',
+		name: 'The last guest',
+		about:
+			"The one who won't sit down for a single word. They carry the last sentence of the tale, and you tell it word by word. Each word sends them back a step. However long it is, the whole sentence is one link, and it always follows on from itself. Who comes depends on the tale.",
+		entries: [
+			last('rhino', 'Rhino', [
+				'From the forest beside the paddy, like the crow, the monkey and the boar.'
+			]),
+			last('rabbit', 'Moon rabbit', [
+				'People see a rabbit in the moon in China, Japan, Korea, India and Mexico. In Japan and Korea it pounds rice cakes, so ours brings the mallet.'
+			]),
+			last('kancil', 'Kancil the mouse-deer', [
+				'The small, clever one of Indonesian and Malaysian tales, best known for crossing a river on the backs of crocodiles who had lined up to be counted. The rolled palm leaf is the order to count them.'
+			]),
+			last('anansi', 'Anansi the spider', [
+				'From the Akan people of Ghana, whose word for folk tales means spider stories. Enslaved people carried them across the sea, and they are still told in the Caribbean and America.',
+				'One of them is about a pot with all the wisdom in the world. Our tale is a small one of our own about that pot.'
+			]),
+			last('tanuki', 'Tanuki', [
+				'A real animal, the Japanese raccoon dog, and a shape-changer in stories. In Bunbuku Chagama, a tanuki becomes a tea kettle to thank whoever saved them. Our tale begins there.'
+			])
 		]
 	},
 	{

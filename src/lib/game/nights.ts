@@ -5,11 +5,14 @@ import { WORDS, type WordKind } from './words.ts';
 import type { Charm } from './rules.ts';
 
 export type Kind = WordKind | 'rhino';
+/** Who the last guest is. It changes how they look and nothing else: to the rules they're all the rhino. */
+export type Finale = 'rhino' | 'rabbit' | 'kancil' | 'anansi' | 'tanuki';
 export interface Tale {
 	title: string;
 	opening: string;
 	sentence: string;
 	closing: string;
+	guest: Finale;
 }
 /** A guest who will come, and the ticks until the next one. Their word is chosen when they arrive. */
 export interface Coming {
@@ -33,19 +36,46 @@ export const TALES: Tale[] = [
 		opening:
 			'One night the moon came down to the water, and everyone who saw it wanted it for supper.',
 		sentence: 'nobody owns the moon but there is plenty of water to see it from',
-		closing: 'So they sat along the bank, and each of them had a whole moon.'
+		closing: 'So they sat along the bank, and each of them had a whole moon.',
+		guest: 'rabbit'
 	},
 	{
 		title: 'The Drum That Ate Thunder',
 		opening: 'There was a drum so hungry that it swallowed a storm, and then nobody could sleep.',
 		sentence: 'then the smallest frog knocked twice and politely asked for the rain back',
-		closing: 'It rained until morning, and the drum has been empty and cheerful ever since.'
+		closing: 'It rained until morning, and the drum has been empty and cheerful ever since.',
+		guest: 'rhino'
 	},
 	{
 		title: "The Scarecrow's Day Off",
 		opening: 'The scarecrow asked for one day to see the sea, and left his hat to do the work.',
 		sentence: 'when he came home the crows had kept his hat warm and counted every grain',
-		closing: 'He stayed, but on feast days it is still the crows who watch the rice.'
+		closing: 'He stayed, but on feast days it is still the crows who watch the rice.',
+		guest: 'rhino'
+	},
+	{
+		title: 'Counting Crocodiles',
+		opening:
+			'The river was wide, the fruit was on the other side, and the crocodiles had never been counted.',
+		sentence: 'the last crocodile was counted twice because he smiled so nicely the first time',
+		closing: 'There were thirty-one, and each of them got a piece of the fruit.',
+		guest: 'kancil'
+	},
+	{
+		title: 'The Pot of Good Ideas',
+		opening:
+			'Anansi put every good idea in the world in one pot, and looked for a tree tall enough to hide it in.',
+		sentence: 'then the pot tipped over and everybody went home with some of it',
+		closing: 'Nobody has them all, and that is why we still ask each other.',
+		guest: 'anansi'
+	},
+	{
+		title: 'The Kettle That Danced',
+		opening:
+			'A tanuki turned into a tea kettle to repay a kindness, and then somebody lit the fire.',
+		sentence: 'he jumped off the fire and danced so well that the tea made itself',
+		closing: 'He keeps his tail out now, so that nobody pours him by mistake.',
+		guest: 'tanuki'
 	}
 ];
 

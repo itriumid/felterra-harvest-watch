@@ -1,4 +1,5 @@
 import { assert, test } from 'vitest';
+import { TALES } from './game/nights.ts';
 import { CROSSING, CHARMS } from './game/rules.ts';
 import { CHAPTERS } from './wiki.ts';
 
@@ -7,7 +8,7 @@ const entries = CHAPTERS.flatMap((chapter) => chapter.entries);
 test('every guest and every charm is in the wiki', () => {
 	assert.sameMembers(
 		entries.flatMap((entry) => entry.guest ?? []),
-		[...Object.keys(CROSSING), 'swarm']
+		[...new Set([...Object.keys(CROSSING), ...TALES.map((tale) => tale.guest), 'swarm'])]
 	);
 	assert.sameMembers(
 		entries.flatMap((entry) => entry.charm ?? []),

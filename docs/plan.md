@@ -82,4 +82,4 @@ It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000
 
 ## To decide
 
-- **Tales.** Three exist. About 14 are needed before the board opens.
+- **Tales.** Six exist. About 14 are needed before the board opens.

@@ -14,9 +14,9 @@ import {
 	type Happening,
 	type Run
 } from './rules.ts';
-import { cat, puppet, granary, sack, listener, INK, TOP, type Listener } from './puppets.ts';
+import { cat, puppet, granary, sack, listener, INK, TOP, type Figure } from './puppets.ts';
 import { emblem } from './charms.ts';
-import { seeded, type Kind } from './nights.ts';
+import { seeded, type Finale, type Kind } from './nights.ts';
 
 const CREAM = '#fff3dc';
 const GOLD = '#ffc04d';
@@ -158,7 +158,12 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	let sky = 0;
 	let clock = 0;
 	let going: Passing[] = []; // guests on their way out of the play, and short-lived marks
-	let seats: { kind: Listener; from: number }[] = [];
+	let seats: { kind: Kind | 'cat'; from: number }[] = [];
+	/** When each last guest came in. */
+	const arrived = new Map<number, number>();
+	/** Who plays the last guest tonight. */
+	let last: Finale = 'rhino';
+	const figure = (kind: Kind): Figure => (kind === 'rhino' ? last : kind);
 	let fallen: { words: string[]; from: number; after: number } | null = null; // after: how many didn't fall
 	let held: { words: string[]; from: number } | null = null; // links the kite caught
 	let caught: { word: number; from: number } | null = null; // the word the loose knot tied on
@@ -471,8 +476,16 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			guest.kind === 'crow'
 				? Math.sin(clock * 2.6 + guest.id) * 7
 				: -Math.abs(Math.sin(clock * 3.2 + guest.id)) * (guest.kind === 'monkey' ? 9 : 3);
+		// Every word sends the last guest back to the edge, so they stand where all of them can be seen. They
+		// walk in from outside first.
+		let edge = width + 40;
+		if (guest.kind === 'rhino') {
+			const since = clock - (arrived.get(guest.id) ?? arrived.set(guest.id, clock).get(guest.id)!);
+			const inside = calm.matches ? 1 : ease(since / 1.6);
+			edge -= inside * (40 + SIZE.rhino * size * (view.tall ? 130 : 175));
+		}
 		return {
-			x: door + share * (width + 40 - door),
+			x: door + share * (edge - door),
 			y: top + span * LANES[guest.kind][guest.lane] + bob * still,
 			level: top + span * LANES[guest.kind][guest.lane], // without the bobbing, so words hold still to be read
 			scale: SIZE[guest.kind] * size,
@@ -499,7 +512,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		const x = Math.min(view.width - width - 10, Math.max(10, place.x - width / 2));
 		const wanted = Math.max(
 			view.top + 6,
-			place.level - TOP[guest.kind] * place.scale - height * 0.75
+			place.level - TOP[figure(guest.kind)] * place.scale - height * 0.75
 		);
 		// Whoever is nearest keeps their place; anyone behind moves their word clear of it.
 		let y = wanted;
@@ -1071,6 +1084,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	) {
 		if (!view.width) return;
 		again = () => draw(run, 0, { shade, seen });
+		if (run) last = run.night.tale.guest;
 		clock += elapsed;
 		sky += (shade - sky) * Math.min(1, elapsed * 0.8);
 		if (Math.abs(shade - sky) < 0.01) sky = shade;
@@ -1136,13 +1150,14 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				(first, second) => order[first.kind] - order[second.kind] || second.at - first.at
 			);
 			const places = new Map(guests.map((guest) => [guest.id, placeOf(guest)]));
-			for (const guest of guests) puppet(context, guest.kind, { ...places.get(guest.id)!, light });
+			for (const guest of guests)
+				puppet(context, figure(guest.kind), { ...places.get(guest.id)!, light });
 			for (const one of going) {
 				if (one.is !== 'guest') continue;
 				const share = (clock - one.from) / one.lasts;
 				const { place } = one;
 				if (one.to)
-					puppet(context, one.guest.kind, {
+					puppet(context, figure(one.guest.kind), {
 						...place,
 						light,
 						x: place.x + (one.to.x - place.x) * ease(share) * 0.5,
@@ -1151,7 +1166,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 					});
 				else if (one.on)
 					// Straight on, over the granary's roof and away.
-					puppet(context, one.guest.kind, {
+					puppet(context, figure(one.guest.kind), {
 						...place,
 						light,
 						x: place.x - share * (view.door + 220),
@@ -1164,7 +1179,13 @@ export function makeStage(canvas: HTMLCanvasElement) {
 					context.save();
 					context.translate(place.x + share * 260, place.y);
 					context.scale(-1, 1);
-					puppet(context, one.guest.kind, { ...place, x: 0, y: 0, light, alpha: 1 - share ** 3 });
+					puppet(context, figure(one.guest.kind), {
+						...place,
+						x: 0,
+						y: 0,
+						light,
+						alpha: 1 - share ** 3
+					});
 					if (one.sack) sack(context, { x: -60, y: -30, scale: 0.8, light, full: true });
 					context.restore();
 				}
@@ -1256,7 +1277,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			const up = ease((clock - seat.from) / 0.7);
 			if (clock < seat.from) continue;
 			const nod = calm.matches ? 0 : Math.sin(clock * 1.1 + seat.x) * 1.5;
-			listener(context, seat.kind, {
+			listener(context, seat.kind === 'cat' ? 'cat' : figure(seat.kind), {
 				x: seat.x,
 				y: seat.y + (1 - up) * 90 + nod,
 				scale: tall ? 0.72 : 0.84,
@@ -1291,7 +1312,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			going = [];
 			seats = [];
 			fallen = held = caught = doubled = hop = spoken = missed = haul = lamp = null;
-			for (const memory of [lifts, gained, flares, pushed]) memory.clear();
+			for (const memory of [lifts, gained, flares, pushed, arrived]) memory.clear();
 		},
 		close: () => observer.disconnect(),
 		DAWN
