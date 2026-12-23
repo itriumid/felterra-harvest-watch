@@ -16,7 +16,13 @@
 			{#each latest as result, index (index)}
 				<tr>
 					<!-- The prototype's practice runs had numbers from 1,000 up. -->
-					<td>{result.night >= 1000 ? 'Practice' : result.night}{result.dawn ? '' : ', lost'}</td>
+					<td>
+						{result.night >= 1000 ? 'Practice' : result.night}{result.endless
+							? ', endless'
+							: result.dawn
+								? ''
+								: ', lost'}
+					</td>
 					<td class="number">{result.score.toLocaleString('en-US')}</td>
 					<td class="number">{result.longest}</td>
 					<td class="number">{result.words}</td>

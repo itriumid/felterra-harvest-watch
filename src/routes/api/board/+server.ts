@@ -8,7 +8,7 @@ import { notTooOften, readJson, signedIn, ticketKey } from '#lib/server/request.
 import { open } from '#lib/server/tickets.js';
 import type { RequestHandler } from './$types';
 
-/** Tonight's board, or the one of all time. */
+/** Tonight's board or the one of all time, until dawn or endless. */
 export const GET: RequestHandler = async (event) => {
 	await notTooOften('board', event.getClientAddress());
 	const pace = event.url.searchParams.get('pace');
@@ -16,11 +16,12 @@ export const GET: RequestHandler = async (event) => {
 	const span = event.url.searchParams.get('span') ?? 'tonight';
 	if (span !== 'tonight' && span !== 'ever')
 		error(400, 'There is a board for tonight and one of all time.');
+	const endless = event.url.searchParams.get('endless') === 'true';
 	const you = await signedIn(event);
 	const night = nightAt(Date.now());
 	const [player, rows] = await Promise.all([
 		you && nameOf(you.player),
-		readBoard(span === 'ever' ? 'ever' : night, pace, you?.player ?? null)
+		readBoard({ span: span === 'ever' ? 'ever' : night, pace, endless }, you?.player ?? null)
 	]);
 	return json({ night, player, rows });
 };

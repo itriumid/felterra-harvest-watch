@@ -103,6 +103,10 @@ it: `pnpm build && npx wrangler deploy` does.
   to become a service of their own when a second game needs them. `site.ts` lists the only addresses
   that may ask for one.
 - **We keep a random number, a name and public keys for each player,** and nothing else about them.
+- **Players only read words we wrote.** Throw `Told` (`src/lib/told.ts`) for a problem they should hear about, and show any
+  other through `tell`, which keeps the real one in the console.
+- **A page can be older than the server.** Tabs stay open across an update, so keep answering what the
+  previous version asked for, or let the page find out it's outdated.
 - **The bot check loads only when a name is asked for or a score goes to the board.** It's the one thing that comes from
   another address, `challenges.cloudflare.com`. Don't add a second.
 - **The game never needs the server.** Without it a run still starts within a second; it just isn't

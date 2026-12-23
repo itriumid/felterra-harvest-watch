@@ -11,9 +11,10 @@ const DAY = 24 * 60 * 60 * 1000;
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	const key = ticketKey();
 	await notTooOften('finish', getClientAddress());
-	const { ticket: signed, pace, log } = await readJson(request, LARGEST);
+	const { ticket: signed, pace, log, endless = false } = await readJson(request, LARGEST);
 	const ticket = typeof signed === 'string' ? await open('ticket', signed, key) : null;
-	if (!ticket || !isPace(pace) || !isRecording(log)) error(400, 'That is not a run.');
+	if (!ticket || !isPace(pace) || !isRecording(log) || typeof endless !== 'boolean')
+		error(400, 'That is not a run.');
 
 	// Sending a run twice is harmless, so a browser can try again when the answer got lost. The first one
 	// stands, even if its ticket has run out since.
@@ -23,7 +24,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	if (before) return json(before);
 
 	const now = Date.now();
-	const run = check(ticket, pace, log, now);
+	const run = check(ticket, { pace, log, endless }, now);
 	if (typeof run === 'string') error(422, `Not counted: ${run}.`);
 
 	const [, , stored] = await database.batch<{ score: number }>([
@@ -33,8 +34,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 		database
 			.prepare(
 				`INSERT INTO results
-					(id, night, seed, pace, score, longest, listeners, dawn, began_at, finished_at, recording, strange)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`
+					(id, night, seed, pace, score, longest, listeners, dawn, began_at, finished_at, recording, strange, endless, rules)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`
 			)
 			.bind(
 				ticket.id,
@@ -48,7 +49,9 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 				ticket.began,
 				now,
 				JSON.stringify(log),
-				Number(strange(run))
+				Number(strange(run)),
+				Number(endless),
+				ticket.rules
 			),
 		known
 	]);

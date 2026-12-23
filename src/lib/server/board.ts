@@ -1,6 +1,13 @@
 import { env } from 'cloudflare:workers';
 import type { Pace } from '../game/rules.ts';
 
+/** Every board there is: until dawn or endless, for each way of typing, tonight's and all time. */
+export interface Which {
+	span: Span;
+	pace: Pace;
+	endless: boolean;
+}
+
 export interface Row {
 	place: number;
 	name: string;
@@ -8,7 +15,7 @@ export interface Row {
 	longest: number;
 	you: boolean;
 }
-const ROWS = 20;
+const ROWS = 100;
 
 /** One night's board, or the one of all time. */
 export type Span = number | 'ever';
@@ -18,25 +25,26 @@ const bests = (span: Span) => `WITH bests AS (
 	SELECT player, name, score, longest, finished_at,
 		ROW_NUMBER() OVER (PARTITION BY player ORDER BY score DESC, finished_at) AS nth
 	FROM results JOIN players ON players.id = results.player
-	WHERE pace = ?1 AND state = 'shown' AND hidden = 0 ${span === 'ever' ? '' : 'AND night = ?3'}
+	WHERE endless = ?3 AND pace = ?1 AND state = 'shown' AND hidden = 0
+		${span === 'ever' ? '' : 'AND night = ?4'}
 ), board AS (
 	SELECT player, name, score, longest,
 		ROW_NUMBER() OVER (ORDER BY score DESC, finished_at) AS place
 	FROM bests WHERE nth = 1
 )`;
 
-async function read(span: Span, pace: Pace, player: string | null, which: string) {
+async function read({ span, pace, endless }: Which, player: string | null, rows: string) {
 	const { results } = await env.DATABASE.prepare(
-		`${bests(span)} SELECT * FROM board WHERE ${which} ORDER BY place`
+		`${bests(span)} SELECT * FROM board WHERE ${rows} ORDER BY place`
 	)
-		.bind(pace, player, ...(span === 'ever' ? [] : [span]))
+		.bind(pace, player, Number(endless), ...(span === 'ever' ? [] : [span]))
 		.all<{ player: string; name: string; score: number; longest: number; place: number }>();
 	return results;
 }
 
 /** The best of a night or of all time, and the player's own row when it's further down. */
-export async function readBoard(span: Span, pace: Pace, player: string | null): Promise<Row[]> {
-	const rows = await read(span, pace, player, `place <= ${ROWS} OR player = ?2`);
+export async function readBoard(which: Which, player: string | null): Promise<Row[]> {
+	const rows = await read(which, player, `place <= ${ROWS} OR player = ?2`);
 	return rows.map(({ player: whose, ...row }) => ({ ...row, you: whose === player }));
 }
 
@@ -52,12 +60,12 @@ export async function saveRun(id: string, player: string): Promise<Saved> {
 		.bind(player, id)
 		.run();
 	const run = await env.DATABASE.prepare(
-		'SELECT night, pace, state FROM results WHERE id = ? AND player = ?'
+		'SELECT night, pace, endless, state FROM results WHERE id = ? AND player = ?'
 	)
 		.bind(id, player)
-		.first<{ night: number; pace: Pace; state: string }>();
+		.first<{ night: number; pace: Pace; endless: number; state: string }>();
 	if (!run) return null;
-	const [best] =
-		run.state === 'shown' ? await read(run.night, run.pace, player, 'player = ?2') : [];
+	const which = { span: run.night, pace: run.pace, endless: !!run.endless };
+	const [best] = run.state === 'shown' ? await read(which, player, 'player = ?2') : [];
 	return best ? { place: best.place, best: best.score, name: best.name } : 'held';
 }

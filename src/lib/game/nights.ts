@@ -11,10 +11,10 @@ export interface Tale {
 	sentence: string;
 	closing: string;
 }
-/** A guest who will come: their word, or a whole sentence, and the ticks until the next one. */
+/** A guest who will come, and the ticks until the next one. Their word is chosen when they arrive. */
 export interface Coming {
 	kind: Kind;
-	word: string;
+	/** The finale's guest brings a whole sentence. */
 	sentence?: string[];
 	lane: number;
 	after: number;
@@ -58,13 +58,15 @@ export const taleOf = (night: number) => TALES[(night - 1) % TALES.length];
 
 /** A repeatable source of numbers from 0 up to 1. */
 export function seeded(seed: number) {
-	let state = seed >>> 0;
-	return () => {
-		state = (state + 0x6d2b79f5) >>> 0;
-		let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-		mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-		return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-	};
+	const luck = { state: seed >>> 0 };
+	return () => roll(luck);
+}
+/** The next number from this state, which moves on. */
+export function roll(luck: { state: number }) {
+	const state = (luck.state = (luck.state + 0x6d2b79f5) >>> 0);
+	let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+	mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+	return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
 }
 
 /** How each scene goes: who comes, and how many ticks apart on average. */
@@ -76,78 +78,57 @@ export const SCENES = [
 	{ crow: 7, monkey: 5, boar: 2, every: 121 },
 	{ crow: 8, monkey: 6, boar: 2, every: 115 }
 ];
+/** Past the last of them, in an endless telling, every scene brings more guests, closer together. */
+const sceneAt = (number: number) => {
+	const over = number - SCENES.length + 1;
+	if (over <= 0) return SCENES[number];
+	let { every } = SCENES[SCENES.length - 1];
+	const { crow, monkey, boar } = SCENES[SCENES.length - 1];
+	// Multiplied step by step: browsers may round a power differently, and the server has to agree.
+	for (let step = 0; step < over; step++) every *= 0.88;
+	return {
+		crow: crow + over,
+		monkey: monkey + over,
+		boar: boar + Math.floor(over / 2),
+		every
+	};
+};
 /** Guests come in groups this big, close together, so there is always a choice of words. */
 const GROUPS = [3, 3, 4, 4, 5, 5];
 const CLOSE = 40;
 const LANES: Record<Kind, number> = { crow: 3, monkey: 2, boar: 1, rhino: 1 };
-/** How often a new guest's word continues one of the last few, so there is a chain to find. */
-const LINKED = 0.72;
 
-const clash = (first: string, second: string) =>
-	first.startsWith(second) || second.startsWith(first);
-
-/** Each kind's words by their first letter. */
-const STARTING: Record<string, Partial<Record<string, string[]>>> = Object.fromEntries(
-	Object.entries(WORDS).map(([kind, words]) => [kind, Object.groupBy(words, (word) => word[0])])
-);
+/** The guests of one scene, in the order they come. */
+export function makeScene(seed: number, number: number): Coming[] {
+	const random = seeded(seed + (number + 1) * 7_919);
+	const lanes: Record<Kind, number> = { crow: 0, monkey: 0, boar: 0, rhino: 0 };
+	const scene = sceneAt(number);
+	// The bigger guests are spread through the scene, never first.
+	const kinds: WordKind[] = Array(scene.crow).fill('crow');
+	for (const kind of ['monkey', 'boar'] as const)
+		for (let index = 0; index < scene[kind]; index++)
+			kinds.splice(1 + Math.floor(random() * kinds.length), 0, kind);
+	const group = GROUPS[Math.min(number, GROUPS.length - 1)];
+	// A group's members come one right after another; the time saved is the pause before the next group.
+	return kinds.map((kind, index) => ({
+		kind,
+		lane: lanes[kind]++ % LANES[kind],
+		after:
+			index % group
+				? CLOSE
+				: Math.round((scene.every * group - CLOSE * (group - 1)) * (0.9 + random() * 0.2))
+	}));
+}
 
 export function makeNight(seed: number, tale: Tale = TALES[seed % TALES.length]): Night {
 	const random = seeded(seed);
-	const used: string[] = [];
-	const taken = new Set<string>();
-	const lanes: Record<Kind, number> = { crow: 0, monkey: 0, boar: 0, rhino: 0 };
-	const sentence = tale.sentence.split(' ');
-
-	const recent = () => used.slice(-16);
-	function word(kind: WordKind, avoid: string[] = []): string {
-		const near = [...recent(), ...avoid];
-		const free = (one: string) => !taken.has(one) && !near.some((other) => clash(one, other));
-		/** A free word from these, tried at random; if luck runs out, the whole list is looked through. */
-		const pick = (words: string[]) => {
-			if (!words.length) return null;
-			for (let tries = 0; tries < 12; tries++) {
-				const one = words[Math.floor(random() * words.length)];
-				if (free(one)) return one;
-			}
-			const left = words.filter(free);
-			return left.length ? left[Math.floor(random() * left.length)] : null;
-		};
-		const ends = new Set(used.slice(-4).map((one) => one.slice(-1)));
-		let picked: string | null = null;
-		if (random() < LINKED)
-			picked = pick([...ends].flatMap((letter) => STARTING[kind][letter] ?? []));
-		picked ??= pick(WORDS[kind]);
-		if (!picked) throw new Error(`No ${kind} words left`);
-		used.push(picked);
-		taken.add(picked);
-		return picked;
-	}
-	const guest = (kind: WordKind, every: number, avoid?: string[]): Coming => ({
-		kind,
-		word: word(kind, avoid),
-		lane: lanes[kind]++ % LANES[kind],
-		after: Math.round(every * (0.8 + random() * 0.4))
-	});
-
-	const scenes = SCENES.map((scene, number) => {
-		// The bigger guests are spread through the scene, never first.
-		const kinds: WordKind[] = Array(scene.crow).fill('crow');
-		for (const kind of ['monkey', 'boar'] as const)
-			for (let index = 0; index < scene[kind]; index++)
-				kinds.splice(1 + Math.floor(random() * kinds.length), 0, kind);
-		const group = GROUPS[number];
-		// A group's members come one right after another; the time saved is the pause before the next group.
-		return kinds.map((kind, index) => ({
-			...guest(kind, scene.every),
-			after:
-				index % group
-					? CLOSE
-					: Math.round((scene.every * group - CLOSE * (group - 1)) * (0.9 + random() * 0.2))
-		}));
-	});
-	const helpers = Array.from({ length: 6 }, () => guest('crow', 330, sentence));
+	const helpers = Array.from({ length: 6 }, (_, index) => ({
+		kind: 'crow' as const,
+		lane: index % LANES.crow,
+		after: Math.round(330 * (0.8 + random() * 0.4))
+	}));
 	const finale: Coming[] = [
-		{ kind: 'rhino', word: sentence[0], sentence, lane: 0, after: 60 },
+		{ kind: 'rhino', sentence: tale.sentence.split(' '), lane: 0, after: 60 },
 		...helpers
 	];
 	const offers: Charm[] = [
@@ -166,5 +147,41 @@ export function makeNight(seed: number, tale: Tale = TALES[seed % TALES.length])
 		const other = Math.floor(random() * (index + 1));
 		[offers[index], offers[other]] = [offers[other], offers[index]];
 	}
+	const scenes = SCENES.map((_, number) => makeScene(seed, number));
 	return { seed, tale, scenes: [...scenes, finale], offers };
+}
+
+const clash = (first: string, second: string) =>
+	first.startsWith(second) || second.startsWith(first);
+/** A word can come back once this many others have been heard. */
+const FORGOTTEN = 60;
+
+/** Each kind's words by their first letter. */
+const STARTING: Record<string, Partial<Record<string, string[]>>> = Object.fromEntries(
+	Object.entries(WORDS).map(([kind, words]) => [kind, Object.groupBy(words, (word) => word[0])])
+);
+
+/**
+ * A word for someone of this kind, starting with one of these letters if there is one. It's never one
+ * heard lately, and never one that begins like another in sight.
+ */
+export function chooseWord(
+	kind: WordKind,
+	letters: string[],
+	{ heard, sight, random }: { heard: string[]; sight: string[]; random: () => number }
+) {
+	const lately = heard.slice(-FORGOTTEN);
+	const free = (word: string) =>
+		!lately.includes(word) && !sight.some((other) => clash(word, other));
+	const pick = (words: string[]) => {
+		const from = Math.floor(random() * words.length);
+		for (let index = 0; index < words.length; index++) {
+			const word = words[(from + index * 31) % words.length];
+			if (free(word)) return word;
+		}
+		return words.find(free);
+	};
+	const word = pick(letters.flatMap((letter) => STARTING[kind][letter] ?? [])) ?? pick(WORDS[kind]);
+	if (!word) throw new Error(`No ${kind} words left`);
+	return word;
 }

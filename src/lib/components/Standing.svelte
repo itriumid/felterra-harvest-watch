@@ -15,8 +15,16 @@
 	{@render look()}
 {:else if standing.is === 'shown'}
 	<p>
-		{standing.name}, you're number <b class="number">{standing.place}</b> tonight.
+		{standing.name}, you're number <b class="number">{standing.place.toLocaleString('en-US')}</b>
+		tonight.
 		{@render look()}
+	</p>
+{:else if standing.is === 'outdated'}
+	<p>
+		The game was updated while you played, so this one only counts here.
+		<button type="button" class="link" onclick={() => location.reload()}>
+			Get the new version
+		</button>
 	</p>
 {:else if standing.is === 'failed'}
 	<p>

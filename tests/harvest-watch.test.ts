@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { makeNight, TALES } from '../src/lib/game/nights.ts';
+import { newRun, step } from '../src/lib/game/rules.ts';
 import { passBotCheck } from './bot-check.ts';
 import { test as base } from './page.ts';
 
@@ -17,6 +18,12 @@ const test = base.extend<{ alone: void }>({
 });
 
 const night = makeNight(1, TALES[0]);
+/** The word the first guest brings. */
+const firstWord = (() => {
+	const run = newRun(night);
+	while (!run.guests.length) step(run);
+	return run.guests[0].word;
+})();
 const panel = (page: Page) => page.locator('section.panel');
 const heading = (page: Page) => page.getByRole('heading', { name: 'Harvest Watch' });
 
@@ -74,7 +81,7 @@ test('a word scores, and a pause stops everything', async ({ page, isMobile }) =
 	await press(page, 'play', isMobile);
 	await expect(page.getByText('Night 1')).toBeVisible();
 	await expect(page.getByText(TALES[0].title)).toBeVisible();
-	const { word } = night.scenes[0][0];
+	const word = firstWord;
 	const score = page.locator('.count b');
 	// Letters typed before the first guest walks in do nothing, and on a slow machine that takes a
 	// while: the game slows down there instead of skipping ahead.
@@ -129,7 +136,7 @@ test('the game starts without its title typeface', async ({ page, isMobile }) =>
 	await open(page);
 	await press(page, 'play', isMobile);
 	await expect(async () => {
-		await say(page, night.scenes[0][0].word, isMobile);
+		await say(page, firstWord, isMobile);
 		await expect(page.locator('.count b')).not.toHaveText('0', { timeout: 250 });
 	}).toPass({ timeout: 20_000 });
 });
@@ -138,7 +145,7 @@ test('menus and cards can be typed, and walked with the arrows', async ({ page, 
 	test.skip(isMobile, 'Phones tap');
 	await open(page);
 	await page.keyboard.press('ArrowDown');
-	await expect(page.getByRole('button', { name: 'learn' })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'endless' })).toBeFocused();
 	await page.keyboard.type('play');
 	await expect(page.getByText('Night 1')).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -199,6 +206,21 @@ test('a run that played itself is not kept, except while developing', async ({ p
 	await page.goto('https://play.test/harvest-watch/?seed=1&night=1&auto=60&from=99999');
 	await expect(page.getByText('Longest chain')).toBeVisible();
 	expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test('an endless run is counted in scenes, and starts another endless one', async ({
+	page,
+	isMobile
+}) => {
+	await open(page, '?seed=1&night=1&auto=30&from=99999&endless');
+	await expect(page.getByText(/You kept them listening for \d+ scenes?/)).toBeVisible();
+	await expect(page.getByText('Your first endless score.')).toBeVisible();
+	await press(page, 'Menu', isMobile);
+	await press(page, 'records', isMobile);
+	await expect(page.getByRole('cell', { name: '1, endless' })).toBeVisible();
+	await press(page, 'Back to the menu', isMobile);
+	await press(page, 'endless', isMobile);
+	await expect(page.getByText('Scene 1')).toBeVisible();
 });
 
 test('every run draws other words', async ({ page }) => {
@@ -271,7 +293,8 @@ for (const [name, query] of [
 	['rename', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
 	['ending', '?seed=1&auto=60&from=99999'],
-	['lost ending', '?seed=1&auto=9&from=99999']
+	['lost ending', '?seed=1&auto=9&from=99999'],
+	['endless ending', '?seed=1&auto=30&from=99999&endless']
 ])
 	test(`the ${name} screen meets level AA`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -322,4 +345,59 @@ test('the board keeps its rows on a phone held sideways', async ({ page }) => {
 		await row.scrollIntoViewIfNeeded();
 		await expect(row).toBeInViewport({ ratio: 0.9 });
 	}
+});
+
+test('a player far below the top hundred still sees their place', async ({ page }) => {
+	const rows = [...Array.from({ length: 100 }, (_, index) => index + 1), 13_654_282].map(
+		(place) => ({ place, name: `Teller ${place}`, score: 900, longest: 5, you: place > 100 })
+	);
+	await page.route('**/api/board*', (route) =>
+		route.fulfill({ json: { night: 1, player: 'Teller 13654282', rows } })
+	);
+	await open(page);
+	await page.getByRole('button', { name: 'board' }).click();
+	const own = page.locator('tr.you');
+	await own.scrollIntoViewIfNeeded();
+	await expect(own).toContainText('13,654,282');
+	await expect(own).toBeInViewport({ ratio: 0.9 });
+	const spill = await page
+		.locator('.rows')
+		.evaluate((one) => Math.max(one.scrollWidth - one.clientWidth, 0));
+	expect(spill).toBeLessThanOrEqual(1);
+});
+
+test('an open board brings new scores by itself', async ({ page }) => {
+	await page.clock.install();
+	let [score, works] = [1200, true];
+	await page.route('**/api/board*', (route) => {
+		const rows = [{ place: 1, name: 'Tompel', score, longest: 5, you: false }];
+		// Not JSON, so it can't be read.
+		return route.fulfill(works ? { json: { night: 1, player: null, rows } } : { body: '<html>' });
+	});
+	await open(page);
+	await page.getByRole('button', { name: 'board' }).click();
+	await expect(page.getByRole('cell', { name: '1,200' })).toBeVisible();
+	score = 3400;
+	// Jumps ahead. Running the clock would draw every frame on the way, too slow without a graphics card.
+	await page.clock.fastForward(31_000);
+	await expect(page.getByRole('cell', { name: '3,400' })).toBeVisible();
+	// Switched off, it only changes when asked, and that's remembered.
+	const live = page.getByRole('switch', { name: 'Live updates' });
+	await live.click();
+	await expect(live).toHaveAttribute('aria-checked', 'false');
+	score = 5600;
+	await page.clock.fastForward(61_000);
+	await expect(page.getByRole('cell', { name: '3,400' })).toBeVisible();
+	await page.getByRole('button', { name: 'Refresh' }).click();
+	await expect(page.getByRole('cell', { name: '5,600' })).toBeVisible();
+	await expect(page.locator('.said')).toHaveText('Up to date');
+	await page.reload();
+	await page.getByRole('button', { name: 'board' }).click();
+	await expect(live).toHaveAttribute('aria-checked', 'false');
+	await live.click();
+	// A failure is nobody's concern while there's something to show.
+	works = false;
+	await page.clock.fastForward(31_000);
+	await expect(page.getByRole('cell', { name: '5,600' })).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });

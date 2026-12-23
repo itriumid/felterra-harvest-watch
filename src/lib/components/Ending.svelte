@@ -25,7 +25,9 @@
 	<p>
 		{ending.dawn
 			? ending.closing
-			: 'The story stopped before the night did. Everyone went home, some of them with rice.'}
+			: ending.endless
+				? `You kept them listening for ${ending.scenes} ${ending.scenes === 1 ? 'scene' : 'scenes'}. Everyone went home, some of them with rice.`
+				: 'The story stopped before the night did. Everyone went home, some of them with rice.'}
 	</p>
 	<div class="total number">{count(ending.score)}</div>
 	<p class="how">
@@ -34,7 +36,7 @@
 		{:else if ending.before}
 			Your best yet. It was <span class="number">{count(ending.before)}</span>.
 		{:else}
-			Your first score on this night.
+			{ending.endless ? 'Your first endless score.' : 'Your first score on this night.'}
 		{/if}
 	</p>
 	<Standing />
@@ -43,8 +45,8 @@
 		<dd class="number">{ending.longest}</dd>
 		<dt>Listeners</dt>
 		<dd class="number">{ending.listeners}</dd>
-		<dt>Sacks left</dt>
-		<dd class="number">{ending.sacks}</dd>
+		<dt>{ending.endless ? 'Scenes' : 'Sacks left'}</dt>
+		<dd class="number">{ending.endless ? ending.scenes : ending.sacks}</dd>
 		<dt>Words a minute</dt>
 		<dd class="number">{ending.words}</dd>
 		<dt>Accuracy</dt>
@@ -58,7 +60,12 @@
 		</ul>
 	{/if}
 	<div class="row">
-		<button type="button" class="plaque" onclick={() => session.begin()} {@attach focused}>
+		<button
+			type="button"
+			class="plaque"
+			onclick={() => session.begin(ending.endless)}
+			{@attach focused}
+		>
 			Tell it again
 		</button>
 		<button type="button" class="plaque quiet" onclick={copy}>{copied}</button>

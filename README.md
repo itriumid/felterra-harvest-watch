@@ -16,7 +16,7 @@ To run it yourself, it needs Node 24 or newer, and pnpm. Run `pnpm install` and 
 - `pnpm check` and `pnpm lint` check the types and the style
 - `pnpm balance` plays 40 nights with stand-in typists of different speeds and habits; `pnpm balance charms` shows what each upgrade is worth
 
-Every run has new words. Adding `?seed=5` fixes them, `?night=2` opens another evening's tale, and `?auto=60` plays by itself at 60 words a minute, with `&kit=gong,echo` to start with those upgrades.
+Every run has new words. Adding `?seed=5` fixes them, `?night=2` opens another evening's tale, and `?auto=60` plays by itself at 60 words a minute, with `&kit=gong,echo` to start with those upgrades and `&endless` to play without a dawn.
 
 ## Where things are
 
@@ -41,6 +41,7 @@ Around it:
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
 - `src/lib/online.ts`: asking the server for runs, and having them checked
 - `src/lib/board.svelte.ts`, `turnstile.ts`: the board, signing in and the bot check, as the page sees them
+- `src/lib/told.ts`: what players are told when something goes wrong, and whether the page is older than the game
 - `src/lib/components/`: the screens
 - `src/routes/+page.svelte`: the page, and the keyboard
 

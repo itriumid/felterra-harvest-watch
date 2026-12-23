@@ -30,7 +30,7 @@ test('a ticket comes back as it was written, and only if the server wrote it', a
 });
 
 test('an honest run gets the score it had', () => {
-	const checked = check(ticket(), 'keyboard', run.log, now);
+	const checked = check(ticket(), { pace: 'keyboard', log: run.log, endless: false }, now);
 	assert.isObject(checked);
 	assert.deepInclude(checked, { score: run.score, longest: run.longest, dawn: run.dawn });
 });
@@ -38,7 +38,7 @@ test('an honest run gets the score it had', () => {
 test("a run can't be faster than time, late, or played by other rules", () => {
 	const length = (run.tick / TICKS) * 1000;
 	const finished = (began: number, rules = RULES) =>
-		check(ticket({ began, rules }), 'keyboard', run.log, now);
+		check(ticket({ began, rules }), { pace: 'keyboard', log: run.log, endless: false }, now);
 	assert.isObject(finished(now - length));
 	assert.equal(finished(now - length + 2000), 'the run was faster than time');
 	assert.equal(finished(now - 13 * 60 * 60 * 1000), 'the ticket is too old');
@@ -46,20 +46,26 @@ test("a run can't be faster than time, late, or played by other rules", () => {
 });
 
 test('an edited recording changes the score or is refused, and never brings one along', () => {
-	const cut = check(ticket(), 'keyboard', run.log.slice(0, 5), now);
+	const cut = check(ticket(), { pace: 'keyboard', log: run.log.slice(0, 5), endless: false }, now);
 	assert.isObject(cut);
 	assert.isBelow((cut as typeof run).score, run.score);
 
 	// This one stops at the cards, so it never ended.
 	assert.equal(
-		check(ticket(), 'keyboard', run.log.slice(0, 40), now),
+		check(ticket(), { pace: 'keyboard', log: run.log.slice(0, 40), endless: false }, now),
 		"the recording doesn't play"
 	);
 
 	const backward = [...run.log].reverse() as Entry[];
-	assert.equal(check(ticket(), 'keyboard', backward, now), "the recording doesn't play");
+	assert.equal(
+		check(ticket(), { pace: 'keyboard', log: backward, endless: false }, now),
+		"the recording doesn't play"
+	);
 	const greedy: Entry[] = [[10, 'charm', 'greedy'], ...run.log];
-	assert.equal(check(ticket(), 'keyboard', greedy, now), "the recording doesn't play");
+	assert.equal(
+		check(ticket(), { pace: 'keyboard', log: greedy, endless: false }, now),
+		"the recording doesn't play"
+	);
 });
 
 test('only letters and charms, each at a whole tick, make a recording', () => {

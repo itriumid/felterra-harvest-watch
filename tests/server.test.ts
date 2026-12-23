@@ -53,10 +53,21 @@ test('the server hands out runs, and counts only what it can play again', async 
 		score: run.score
 	});
 
+	// An endless run counts as one, and only as one.
+	const endless = play(makeNight(seed, taleOf(night)), {
+		speed: 60,
+		habit: 'chainer',
+		seed: 3,
+		endless: true
+	});
+	const long = { pace, log: endless.log, endless: true };
+	const told = await finish({ ticket: (await handOut(minutesAgo(60))).ticket, ...long });
+	expect(await told.json()).toMatchObject({ score: endless.score });
+
 	// This one was handed out a moment ago.
 	expect((await finish({ ticket: first.ticket, pace, log: [] })).status()).toBe(422);
 	expect((await finish({ ticket: `${ticket}x`, pace, log })).status()).toBe(400);
-	expect((await finish({ ticket, pace, log: 'a'.repeat(70_000) })).status()).toBe(413);
+	expect((await finish({ ticket, pace, log: 'a'.repeat(300_000) })).status()).toBe(413);
 });
 
 /**
@@ -105,6 +116,83 @@ for (const [name, answers] of [
 			page.getByText(answers ? 'Put it on the board' : "This one wasn't checked")
 		).toBeVisible();
 	});
+
+test('a page older than the game says so, and renews itself at the menu', async ({
+	page,
+	forgive
+}) => {
+	forgive(/status of 422/);
+	await hurry(page);
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: await handOut(minutesAgo(20)) })
+	);
+	await page.route('**/api/results', (route) => route.fulfill({ status: 422, json: {} }));
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'play' }).click();
+	await page.route('**/_app/version.json', (route) => route.fulfill({ json: { version: 'new' } }));
+	await lose(page);
+	await expect(page.getByText('The game was updated while you played')).toBeVisible();
+	await page.unroute('**/_app/version.json');
+	let asked = 0;
+	await page.route('**/_app/version.json', (route) =>
+		asked++ ? route.continue() : route.fulfill({ json: { version: 'new' } })
+	);
+	const reloaded = page.waitForEvent('load');
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	await reloaded;
+	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toBeVisible();
+});
+
+test('a page older than the game waits for its last run to be saved', async ({ page }) => {
+	await hurry(page);
+	await passBotCheck(page);
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: { ...(await handOut(minutesAgo(20))), player: 'Tompel' } })
+	);
+	await page.route('**/api/results', (route) => route.fulfill({ json: { score: 0 } }));
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/board', async (route) => {
+		await held;
+		await route.fulfill({ json: { place: 1, best: 10, name: 'Tompel' } });
+	});
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'play' }).click();
+	let asked = 0;
+	await page.route('**/_app/version.json', (route) => {
+		asked++;
+		return route.fulfill({ json: { version: 'new' } });
+	});
+	const saving = page.waitForRequest('**/api/board');
+	await lose(page);
+	await saving;
+	let loads = 0;
+	page.on('load', () => loads++);
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	await expect.poll(() => asked).toBeGreaterThan(0);
+	await page.waitForTimeout(300);
+	expect(loads).toBe(0);
+	answer();
+	await expect.poll(() => loads).toBe(1);
+});
+
+test("a problem that isn't ours is never shown word for word", async ({ page }) => {
+	await hurry(page);
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: { ...(await handOut(minutesAgo(20))), player: 'Tompel' } })
+	);
+	await page.route('https://challenges.cloudflare.com/**', (route) =>
+		route.fulfill({
+			contentType: 'text/javascript',
+			body: `turnstile = { render() { throw new Error('[Cloudflare Turnstile] Invalid sitekey') }, remove() {} }`
+		})
+	);
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'play' }).click();
+	await lose(page);
+	await expect(page.getByText('Something went wrong. Please try again.')).toBeVisible();
+	await expect(page.getByText('sitekey')).toHaveCount(0);
+});
 
 test('a player makes a passkey, stands on the board, and comes back to it', async ({
 	page,

@@ -24,7 +24,9 @@
 		</button>
 	{/if}
 	<p class="night">
-		{#if session.telling}
+		{#if session.telling && session.endless}
+			<b>Endless</b> <span>Scene {session.scene + 1}</span>
+		{:else if session.telling}
 			<b>Night {session.number}</b> <span>{session.tale}</span>
 		{:else if session.screen === 'title'}
 			A Felterra game by <a href="https://itrium.id">Itrium</a>
