@@ -82,8 +82,8 @@ conventions above.
 
 Felterra: Harvest Watch, a browser typing game with word chains: tell the story word by word, and the hungry
 animals sit down to listen instead of taking the rice. SvelteKit 3 with TypeScript and plain CSS,
-prerendered, served from Cloudflare Workers at play.itrium.id/harvest-watch. Merging doesn't deploy
-it: `pnpm build && npx wrangler deploy` does.
+prerendered, served from Cloudflare Workers at play.itrium.id/harvest-watch. Cloudflare's
+Workers Builds deploys `main`, so **anything merged ships.**
 
 `docs/concept.md` describes the game and its art direction, `docs/plan.md` the way online, and
 `README.md` where everything is. Read them before changing the design.
@@ -97,6 +97,9 @@ it: `pnpm build && npx wrangler deploy` does.
 - **Raise `RULES` in `rules.ts`** whenever the same letters could score differently, words and tales
   included. The server refuses runs played by other rules, and a test notices a missed one. If the
   scores no longer compare, raise `COMPARES_SINCE` too, and the boards start over.
+- **A merge that raises `RULES` voids the runs being played,** so choose a quiet moment for it.
+- **Migrations go live before the code that needs them** (`pnpm release`), and the previous version runs
+  on the new tables for a moment. Add columns with defaults; never rename or drop one still in use.
 - **The server decides.** `src/lib/server/` and `src/routes/api/` hand out each run's number in a
   signed ticket and play its recording again. Never accept a score, a number or a time from the
   browser. An address is only counted for the rate limit, never stored.
@@ -159,6 +162,10 @@ it: `pnpm build && npx wrangler deploy` does.
 | Database      | `pnpm database`     |
 | Balance       | `pnpm balance`      |
 | Build         | `pnpm build`        |
+| Release       | `pnpm release`      |
+
+`pnpm release` changes the live database and the live game. Workers Builds runs it; don't run it by hand
+unless asked.
 
 Before calling a change done, run `pnpm check`, `pnpm lint`, `pnpm test`, `pnpm build` and
 `pnpm test:browser`. The browser tests build the site themselves and fail on any console error.
