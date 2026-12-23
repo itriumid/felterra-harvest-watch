@@ -20,12 +20,14 @@
 		document.getElementById(`about-${id}`)?.scrollIntoView({ block: 'nearest' });
 	}
 	/** Opens whatever the address names, so anything here can be linked to. */
-	function follow() {
+	async function follow() {
 		const id = location.hash.slice(1);
 		const chapter = CHAPTERS.find((one) => one.entries.some((entry) => entry.id === id));
 		if (!chapter) return;
 		opened[chapter.id] = id;
-		document.getElementById(chapter.id)?.scrollIntoView();
+		await tick();
+		// At once: gliding past every chapter on the way takes long, and longer on a slow phone.
+		document.getElementById(chapter.id)?.scrollIntoView({ behavior: 'instant' });
 	}
 	/** The chapter being read is the last one that has reached the top. */
 	function mark() {
@@ -36,8 +38,7 @@
 		reading = (end ? CHAPTERS : reached).at(-1)?.id ?? CHAPTERS[0].id;
 	}
 	onMount(() => {
-		follow();
-		mark();
+		void follow().then(mark);
 	});
 </script>
 
