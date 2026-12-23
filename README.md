@@ -44,13 +44,15 @@ Around it:
 - `src/lib/told.ts`: what players are told when something goes wrong, and whether the page is older than the game
 - `src/lib/components/`: the screens
 - `src/routes/+page.svelte`: the page, and the keyboard
+- `src/lib/wiki.ts`, `src/routes/wiki/`: what the wiki says, with its numbers taken from the rules, and its page
+- `src/lib/names.ts`: what a player's name may be
 
 ## Looking after the board
 
 There's no page for this yet, only the database. Runs that were too fast or too even wait to be looked at, once a player has put their name on them. Runs nobody claims are deleted after a day.
 
 ```sh
-npx wrangler d1 execute DATABASE --remote --command "SELECT results.id, name, night, pace, score FROM results JOIN players ON players.id = player WHERE state = 'held'"
+npx wrangler d1 execute DATABASE --remote --command "SELECT results.id, name, night, pace, score FROM results JOIN players ON players.id = player WHERE state = 'held' AND rules >= 4"
 ```
 
 To approve one, set its `state` to `shown`. Whether it's the player's best is worked out by the board:
@@ -60,6 +62,8 @@ npx wrangler d1 execute DATABASE --remote --command "UPDATE results SET state = 
 ```
 
 Set it to `hidden` to turn it down, or set a player's `hidden` to 1 to take them off every board.
+
+The boards show only runs by rules that pay alike, counted from `COMPARES_SINCE` in `rules.ts`. Earlier runs stay in the database, and approving one wouldn't show it, so the first command leaves them out: raise its number along with `COMPARES_SINCE`.
 
 ## License
 

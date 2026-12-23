@@ -1,8 +1,11 @@
 <!-- A choice between a few words, side by side. -->
 <script lang="ts" generics="Value extends string">
+	import Tip from './Tip.svelte';
+
 	interface Props {
 		legend: string;
-		choices: readonly (readonly [Value, string])[];
+		/** Each has its name, and what to say about it. */
+		choices: readonly (readonly [Value, string, string])[];
 		value: Value;
 		onchoose: (value: Value) => void;
 	}
@@ -10,30 +13,33 @@
 	const group = $props.id();
 </script>
 
-<fieldset>
+<fieldset class="cut">
 	<legend>{legend}</legend>
-	{#each choices as [choice, name] (choice)}
-		<label>
-			<input
-				type="radio"
-				name={group}
-				value={choice}
-				checked={value === choice}
-				onchange={() => onchoose(choice)}
-			/>{name}
-		</label>
+	{#each choices as [choice, name, text] (choice)}
+		<Tip {text}>
+			{#snippet children(about)}
+				<label>
+					<input
+						aria-describedby={about}
+						type="radio"
+						name={group}
+						value={choice}
+						checked={value === choice}
+						onchange={() => onchoose(choice)}
+					/>{name}
+				</label>
+			{/snippet}
+		</Tip>
 	{/each}
 </fieldset>
 
 <style>
 	fieldset {
+		--step: 3px;
 		border: 0;
 		display: flex;
 		gap: 0.25rem;
-		background: var(--ink);
-		color: var(--cream);
-		border-radius: 2rem;
-		padding: 0.25rem;
+		padding: 0.4rem;
 	}
 	legend {
 		float: left;
@@ -46,7 +52,6 @@
 	label {
 		position: relative;
 		padding: 0.45rem 1.1rem;
-		border-radius: 2rem;
 		font-weight: 650;
 		cursor: pointer;
 	}

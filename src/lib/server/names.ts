@@ -1,10 +1,8 @@
 // What a player may be called, on a board everyone can see.
 
-/** Letters of the Latin alphabet with their accents, digits, and single spaces, dots, dashes or underscores. */
-const SHAPE =
-	/^(?:[\p{Script=Latin}\d]\p{M}{0,2})+(?:(?:\.? |[._-])(?:[\p{Script=Latin}\d]\p{M}{0,2})+)*$/u;
-const LEAST = 3;
-const MOST = 16;
+import { LEAST, LETTERS, MOST, RULE } from '../names.ts';
+
+const SHAPE = new RegExp(`^${LETTERS}$`);
 
 const LOOK_ALIKES: Record<string, string> = {
 	0: 'o',
@@ -16,7 +14,10 @@ const LOOK_ALIKES: Record<string, string> = {
 	8: 'b',
 	l: 'i'
 };
-/** The name with everything taken off that could make it pass for another. */
+/**
+ * The name with everything taken off that could make it pass for another. Names from before the rule was
+ * letters and digits only still have accents and signs, so those are taken off as well.
+ */
 export const likeness = (name: string) =>
 	name
 		.normalize('NFKD')
@@ -36,12 +37,8 @@ const FOUL =
 
 /** The name to keep, or why it can't be. */
 export function readName(raw: unknown): { name: string } | { problem: string } {
-	const name = typeof raw === 'string' ? raw.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
-	const length = [...name].length;
-	if (length < LEAST || length > MOST)
-		return { problem: `A name has ${LEAST} to ${MOST} characters.` };
-	if (!SHAPE.test(name))
-		return { problem: 'A name has letters and digits, with a space, dot or dash between them.' };
+	const name = typeof raw === 'string' ? raw : '';
+	if (name.length < LEAST || name.length > MOST || !SHAPE.test(name)) return { problem: RULE };
 	const like = likeness(name);
 	if (OURS.includes(like) || FOUL.some((word) => like.includes(word)))
 		return { problem: 'Please choose another name.' };

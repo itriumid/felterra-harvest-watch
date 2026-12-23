@@ -1,14 +1,30 @@
 <script lang="ts">
 	import { focused } from '#lib/focus.js';
+	import { resolve } from '$app/paths';
+	import { SWARM_EVERY } from '#lib/game/rules.js';
+	import { BOSS_EVERY } from '#lib/game/nights.js';
 	import { session } from '#lib/session.svelte.js';
 	import Pace from './Pace.svelte';
 	import Panel from './Panel.svelte';
+	import Tip from './Tip.svelte';
 	import Word from './Word.svelte';
+
+	const ABOUT: Record<string, string> = {
+		play: "Tell tonight's tale until dawn: six scenes, a last guest, and then the swarm.",
+		endless: `Scene after scene until the granary is empty. The swarm comes every ${SWARM_EVERY}, and the last guest every ${BOSS_EVERY}.`,
+		learn: 'Four words that show how a chain works. It takes a minute.',
+		board: 'The best tellers, tonight and of all time.',
+		wiki: 'Everything in the game, explained: guests, charms, chains and the board.',
+		records: 'Your own last runs, kept in this browser only.'
+	};
+	/** The first word and the one left over at the end take a whole row. */
+	const wide = (index: number) => !index || (index === session.words.length - 1 && index % 2 === 1);
+	const side = (index: number) => (wide(index) || index % 2 === 0 ? 'right' : 'left');
 </script>
 
 <Panel tone="bare">
 	<h1>Harvest<br />Watch</h1>
-	<nav aria-label="Menu" class={{ waiting: !session.ready }}>
+	<nav aria-label="Menu" class={['cut', { waiting: !session.ready }]}>
 		{#if !session.ready}
 			<p class="wait" role="status">
 				Lighting the lamp
@@ -17,25 +33,38 @@
 		{/if}
 		<!-- A menu entry is a word, like everything else here: type it, tap it, or walk to it. -->
 		{#each session.words as word, index (word)}
-			<button
-				type="button"
-				class={['entry', { main: !index }]}
-				onclick={() => session.pick(word)}
-				{@attach index || !session.ready ? undefined : focused}
-			>
-				<Word {word} />
-			</button>
+			<div class={{ wide: wide(index) }}>
+				<Tip text={ABOUT[word]} side={side(index)}>
+					{#snippet children(about)}
+						{#if word === 'wiki'}
+							<a class="cut entry" href={resolve('/wiki')} aria-describedby={about}>
+								<Word {word} />
+							</a>
+						{:else}
+							<button
+								type="button"
+								class={['cut', 'entry', { main: !index }]}
+								aria-describedby={about}
+								onclick={() => session.pick(word)}
+								{@attach index || !session.ready ? undefined : focused}
+							>
+								<Word {word} />
+							</button>
+						{/if}
+					{/snippet}
+				</Tip>
+			</div>
 		{/each}
 	</nav>
 	<p class={{ waiting: !session.ready }}>
 		{#if !session.learned}
-			New here? Start with <b>learn</b>.
+			New here? Start with <b>Learn</b>.
 		{:else if session.best}
 			Your best tonight is <b class="number">{session.best.toLocaleString('en-US')}</b>
 		{:else if session.pace === 'keyboard'}
 			Type a word to choose it
 		{:else}
-			Tap a word to choose it
+			Tap a word to choose it, or hold it to read more
 		{/if}
 	</p>
 	<div class={['pace', { waiting: !session.ready }]}>
@@ -100,38 +129,70 @@
 			translate: 0;
 		}
 	}
+	/* One wall of joined panels. */
 	nav {
-		position: relative;
+		--face: var(--bark);
 		display: grid;
-		justify-items: center;
-		gap: 0.9rem;
-		margin-top: clamp(1.75rem, 6vh, 3.5rem);
+		grid-template-columns: 1fr 1fr;
+		gap: 0.45rem;
+		width: min(25rem, 100%);
+		padding: 0.8rem;
+		margin-top: clamp(1.25rem, 4.5vh, 2.75rem);
+	}
+	.wide {
+		grid-column: 1 / -1;
 	}
 	.entry {
-		min-width: 11rem;
-		background: var(--ink);
-		color: var(--cream);
-		border-radius: 3rem;
-		padding: 0.3rem 2rem 0.5rem;
+		display: grid;
+		grid-auto-flow: column;
+		place-content: center;
+		width: 100%;
+		min-height: 3.4rem;
+		padding: 0.3rem 1rem 0.4rem;
 		font-size: 1.35rem;
 		font-weight: 550;
 		line-height: 1.4;
-		transition:
-			background-color 0.2s,
-			scale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+		text-decoration: none;
+		white-space: pre;
+	}
+	/* A thin line cut along the edge. */
+	.entry::after {
+		content: '';
+		position: absolute;
+		inset: 5px 14px;
+		border-block: 1.5px solid #a07d68;
+		opacity: 0.75;
+		pointer-events: none;
 	}
 	.main {
-		font-size: 1.55rem;
-		min-width: 14rem;
+		min-height: 4.4rem;
+		font-size: 1.8rem;
+	}
+	.wide:not(:first-of-type) .entry {
+		min-height: 2.75rem;
+		font-size: 1.15rem;
 	}
 	.entry:is(:hover, :focus-visible) {
-		background: var(--gold);
+		--face: var(--gold);
 		color: var(--ink);
 		outline-color: transparent;
-		scale: 1.04;
+	}
+	.entry:is(:hover, :focus-visible)::after {
+		border-color: #7d4710;
 	}
 	.entry:is(:hover, :focus-visible) :global(mark) {
 		color: #7d4710;
+	}
+	/* With no room beside the wall, what's said about an entry goes under it. */
+	@media (max-width: 62rem) {
+		nav :global(.about) {
+			position: static;
+		}
+		nav :global(.tip) {
+			inset: calc(100% + 0.5rem) 0 auto;
+			width: auto;
+			max-width: none;
+		}
 	}
 	p {
 		color: var(--cream);
@@ -146,12 +207,19 @@
 			font-size: min(8vw, 24vh);
 		}
 		nav {
-			gap: 0.5rem;
+			gap: 0.3rem;
 			margin: 0;
+			padding: 0.6rem;
 		}
-		.entry {
-			font-size: 1.15rem;
-			padding-block: 0.2rem 0.35rem;
+		.entry,
+		.wide:not(:first-of-type) .entry {
+			min-height: 2.5rem;
+			font-size: 1.1rem;
+			padding-block: 0.1rem 0.2rem;
+		}
+		.main {
+			min-height: 3rem;
+			font-size: 1.4rem;
 		}
 		p {
 			margin: 0;
@@ -161,9 +229,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		i {
 			animation: none;
-		}
-		.entry {
-			transition: none;
 		}
 	}
 </style>

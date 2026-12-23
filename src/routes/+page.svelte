@@ -16,7 +16,7 @@
 
 	/** Moves between a panel's buttons with the arrow keys. */
 	function walk(by: 1 | -1) {
-		const buttons = [...main.querySelectorAll('button')];
+		const buttons = [...main.querySelectorAll<HTMLElement>('button, a')];
 		const at = buttons.findIndex((button) => button === document.activeElement);
 		buttons[(at + (at < 0 && by < 0 ? 0 : by) + buttons.length) % buttons.length]?.focus();
 	}

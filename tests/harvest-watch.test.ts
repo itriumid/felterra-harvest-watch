@@ -141,6 +141,100 @@ test('the game starts without its title typeface', async ({ page, isMobile }) =>
 	}).toPass({ timeout: 20_000 });
 });
 
+test('what a menu word means comes up on hover, on focus and when held', async ({
+	page,
+	isMobile
+}) => {
+	await open(page);
+	const tip = page.getByRole('tooltip');
+	const endless = page.getByRole('button', { name: 'endless' });
+	await expect(tip).toHaveCount(0);
+	await expect(endless).toHaveAccessibleDescription(/until the granary is empty/);
+	if (isMobile) {
+		await endless.dispatchEvent('pointerdown', { pointerType: 'touch' });
+		await expect(tip).toContainText('until the granary is empty');
+		await endless.dispatchEvent('pointerup', { pointerType: 'touch' });
+		await endless.dispatchEvent('click');
+		await expect(heading(page), 'letting go chooses nothing').toBeVisible();
+		await endless.tap();
+		await expect(heading(page)).toHaveCount(0);
+		return;
+	}
+	await endless.hover();
+	await expect(tip).toContainText('until the granary is empty');
+	await tip.hover();
+	await page.waitForTimeout(300);
+	await expect(tip, 'the mouse can rest on it').toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tip).toHaveCount(0);
+	await page.mouse.move(2, 2);
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	await expect(tip).toContainText('how a chain works');
+	// The mouse passing by doesn't take it from the keyboard.
+	await page.getByRole('button', { name: 'learn' }).hover();
+	await page.mouse.move(2, 2);
+	await page.waitForTimeout(300);
+	await expect(tip).toContainText('how a chain works');
+	// Nor does the keyboard leaving take it from the mouse.
+	await page.getByRole('button', { name: 'learn' }).hover();
+	await page.waitForTimeout(300);
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await expect(tip).toContainText('how a chain works');
+	await page.mouse.move(2, 2);
+	await expect(tip).toHaveCount(0);
+
+	// Escape puts it away without carrying on a stopped game.
+	await page.keyboard.type('play');
+	await expect(page.getByText('Night 1')).toBeVisible();
+	await page.keyboard.press('Escape');
+	const paused = page.getByRole('heading', { name: 'The lamp is waiting' });
+	await expect(paused).toBeVisible();
+	await page.getByRole('button', { name: 'Music' }).hover();
+	await expect(tip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tip).toHaveCount(0);
+	await expect(paused).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(paused).toHaveCount(0);
+});
+
+test('the wiki opens from the menu, and leads back', async ({ page, isMobile }) => {
+	await open(page);
+	if (isMobile) await page.getByRole('link', { name: 'wiki' }).tap();
+	else await page.keyboard.type('wiki');
+	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();
+	const gong = page.getByRole('button', { name: 'The Gong' });
+	await expect(gong).toHaveAttribute('aria-expanded', 'false');
+	await gong.click();
+	await expect(gong).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.locator('#about-gong')).toBeInViewport();
+	await expect(page.locator('#about-scarecrow')).toBeHidden();
+	await expect(page).toHaveURL(/wiki#gong$/);
+	await page.reload();
+	await expect(page.locator('#about-gong')).toBeInViewport();
+	const wider = await page
+		.locator('.wiki')
+		.evaluate((wiki) => wiki.scrollWidth - document.documentElement.clientWidth);
+	expect(wider).toBeLessThanOrEqual(0);
+	await page.getByRole('link', { name: 'Back to the game' }).click();
+	await expect(page).toHaveURL(/harvest-watch\/?$/);
+	await expect(heading(page)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
+});
+
+test('the wiki meets level AA', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/harvest-watch/wiki#swarm');
+	await expect(page.locator('#about-swarm')).toBeVisible();
+	const { violations } = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+		.analyze();
+	expect(
+		violations.map((one) => `${one.id}: ${one.nodes.map((node) => node.target).join(', ')}`)
+	).toEqual([]);
+});
+
 test('menus and cards can be typed, and walked with the arrows', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Phones tap');
 	await open(page);

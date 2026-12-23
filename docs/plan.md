@@ -25,7 +25,7 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 2. **Play.** Everything happens in the browser. The connection can drop without spoiling the run.
 3. **Finish.** The browser sends the ticket and the recording: every letter and when it was typed, about 6 KB. It doesn't send a score, because the server works that out.
 4. **Check.** The server plays the recording again, checks the clock and the rhythm, and holds the result for a day.
-5. **Save.** The player picks a name and makes a passkey, or signs in with one. Turnstile is checked here. The result moves to the board.
+5. **Save.** The player picks a name, letters and digits only, and makes a passkey, or signs in with one. Turnstile is checked here. The result moves to the board.
 
 **The server draws the number, never the browser.** Otherwise a player could try thousands and keep the luckiest. Each player can only begin so many runs an hour, and a run left unfinished still counts toward that.
 
@@ -74,7 +74,7 @@ It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000
 
 1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
 2. **Online without a board.** Done: the server hands out runs and checks them.
-3. **The board.** Built: passkeys, names, Turnstile, and eight boards: tonight's and all time, until dawn and endless, for keyboard and for touch.
+3. **The board.** Built: passkeys, names, Turnstile, and eight boards: tonight's and all time, until dawn and endless, for keyboard and for touch. When the rules change what words pay, the boards start over.
 4. **Looking after it.** A page for held results, reports and removing players, instead of commands. Recovery codes, a weekly board, and deleting old recordings.
 5. **Indonesian.** Its own words, balance and board.
 

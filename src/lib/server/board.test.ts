@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { env } from 'cloudflare:workers';
 import { assert, beforeEach, test } from 'vitest';
-import type { Pace } from '../game/rules.ts';
+import { COMPARES_SINCE, RULES, type Pace } from '../game/rules.ts';
 import { readBoard, saveRun, type Span } from './board.ts';
 
 // The real tables, in the same kind of database Cloudflare runs.
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 let runs = 0;
 function tell(player: string, night: number, score: number, more: Record<string, unknown> = {}) {
-	const { state = 'shown', pace = 'keyboard', hidden = 0, endless = 0, rules = 2 } = more;
+	const { state = 'shown', pace = 'keyboard', hidden = 0, endless = 0, rules = RULES } = more;
 	database
 		.prepare('INSERT OR IGNORE INTO players VALUES (?, ?, ?, 0, ?)')
 		.run(player, player, player, hidden as number);
@@ -70,10 +70,18 @@ test('a night shows its own runs, and all time shows the best of each player', a
 	assert.deepEqual(await places('ever', 'touch', null), ['1 Wira 9000']);
 });
 
-test('runs by every version of the rules share a board', async () => {
-	tell('Tompel', 1, 28_565, { rules: 1 });
+test('runs by rules that paid differently are kept, but stay off the boards', async () => {
+	tell('Tompel', 1, 84_000, { rules: COMPARES_SINCE - 1 });
+	const id = `run ${runs}`;
 	tell('Siti', 1, 900);
-	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Tompel 28565', '2 Siti 900']);
+	tell('Wira', 1, 800, { rules: COMPARES_SINCE });
+	assert.deepEqual(await places('ever', 'keyboard', null), ['1 Siti 900', '2 Wira 800']);
+	assert.deepEqual(await places(1, 'keyboard', null), ['1 Siti 900', '2 Wira 800']);
+	assert.isNull(await saveRun(id, 'Tompel'), 'nobody is told to wait for it');
+	database.prepare("UPDATE results SET state = 'held', player = NULL WHERE id = ?").run(id);
+	assert.isNull(await saveRun(id, 'Tompel'));
+	const { player } = database.prepare('SELECT player FROM results WHERE id = ?').get(id)!;
+	assert.isNull(player, 'it is still nobody’s');
 });
 
 test('endless runs stand on boards of their own', async () => {

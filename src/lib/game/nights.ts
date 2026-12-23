@@ -98,8 +98,18 @@ const GROUPS = [3, 3, 4, 4, 5, 5];
 const CLOSE = 40;
 const LANES: Record<Kind, number> = { crow: 3, monkey: 2, boar: 1, rhino: 1 };
 
+/** In an endless telling, every scene that ends a stretch this long is led by the last guest. */
+export const BOSS_EVERY = 10;
+/** The last guest, who carries the tale's sentence. */
+const boss = (tale: Tale): Coming => ({
+	kind: 'rhino',
+	sentence: tale.sentence.split(' '),
+	lane: 0,
+	after: 60
+});
+
 /** The guests of one scene, in the order they come. */
-export function makeScene(seed: number, number: number): Coming[] {
+export function makeScene(seed: number, number: number, tale: Tale): Coming[] {
 	const random = seeded(seed + (number + 1) * 7_919);
 	const lanes: Record<Kind, number> = { crow: 0, monkey: 0, boar: 0, rhino: 0 };
 	const scene = sceneAt(number);
@@ -110,7 +120,7 @@ export function makeScene(seed: number, number: number): Coming[] {
 			kinds.splice(1 + Math.floor(random() * kinds.length), 0, kind);
 	const group = GROUPS[Math.min(number, GROUPS.length - 1)];
 	// A group's members come one right after another; the time saved is the pause before the next group.
-	return kinds.map((kind, index) => ({
+	const guests = kinds.map((kind, index) => ({
 		kind,
 		lane: lanes[kind]++ % LANES[kind],
 		after:
@@ -118,6 +128,7 @@ export function makeScene(seed: number, number: number): Coming[] {
 				? CLOSE
 				: Math.round((scene.every * group - CLOSE * (group - 1)) * (0.9 + random() * 0.2))
 	}));
+	return (number + 1) % BOSS_EVERY ? guests : [boss(tale), ...guests];
 }
 
 export function makeNight(seed: number, tale: Tale = TALES[seed % TALES.length]): Night {
@@ -127,10 +138,7 @@ export function makeNight(seed: number, tale: Tale = TALES[seed % TALES.length])
 		lane: index % LANES.crow,
 		after: Math.round(330 * (0.8 + random() * 0.4))
 	}));
-	const finale: Coming[] = [
-		{ kind: 'rhino', sentence: tale.sentence.split(' '), lane: 0, after: 60 },
-		...helpers
-	];
+	const finale = [boss(tale), ...helpers];
 	const offers: Charm[] = [
 		'scarecrow',
 		'echo',
@@ -147,7 +155,7 @@ export function makeNight(seed: number, tale: Tale = TALES[seed % TALES.length])
 		const other = Math.floor(random() * (index + 1));
 		[offers[index], offers[other]] = [offers[other], offers[index]];
 	}
-	const scenes = SCENES.map((_, number) => makeScene(seed, number));
+	const scenes = SCENES.map((_, number) => makeScene(seed, number, tale));
 	return { seed, tale, scenes: [...scenes, finale], offers };
 }
 

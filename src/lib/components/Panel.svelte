@@ -33,7 +33,11 @@
 </script>
 
 <section class={['panel', tone, { guarded }]} aria-live="polite" {@attach settle}>
-	{@render children()}
+	{#if tone === 'bare'}
+		{@render children()}
+	{:else}
+		<div class="cut cloth">{@render children()}</div>
+	{/if}
 </section>
 
 <style>
@@ -44,15 +48,45 @@
 		display: grid;
 		align-content: safe center;
 		justify-items: center;
-		gap: 1rem;
-		padding: 2rem 1.25rem;
+		padding: 1rem;
 		text-align: center;
 		color: var(--ink);
-		background: radial-gradient(ellipse 33rem 72% at 50% 46%, #fbdc9cf2 62%, #fbdc9c00);
+		background: #140b0b66;
 		animation: lit 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 	}
-	.panel > :global(*) {
-		max-width: 34rem;
+	/* A lit cloth in a carved frame, with the stage's red hem above and below. */
+	.cloth {
+		--step: 8px;
+		--lit: radial-gradient(ellipse at 50% 35%, #fdeabd, #fbdc9c 70%);
+		display: grid;
+		justify-items: center;
+		gap: 1rem;
+		width: fit-content;
+		min-width: min(34rem, 100%);
+		max-width: min(42rem, 100%);
+		padding: 2.6rem 2.75rem 2.5rem;
+		color: inherit;
+	}
+	/* The Elder's three charms stand side by side. */
+	.cloth:has(:global(.offer)) {
+		max-width: min(62rem, 100%);
+	}
+	.cloth::after {
+		content: '';
+		position: absolute;
+		inset: 9px;
+		z-index: -1;
+		clip-path: var(--shape);
+		background:
+			conic-gradient(from 150deg at 50% 0, #e0a24d 60deg, #0000 0) 50% 2px / 20px 9px repeat-x,
+			conic-gradient(from 150deg at 50% 0, #e0a24d 60deg, #0000 0) 50% calc(100% - 2px) / 20px 9px
+				repeat-x,
+			linear-gradient(#7c1f2a 13px, #0000 0 calc(100% - 13px), #7c1f2a 0),
+			var(--lit);
+	}
+	.bare > :global(*),
+	.cloth > :global(*) {
+		max-width: min(34rem, 100%);
 		animation: lit 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 	.panel :global(p) {
@@ -77,39 +111,39 @@
 	}
 	@media (max-width: 40rem) {
 		.panel {
-			background: linear-gradient(#fbdc9c99, #fbdc9cf2 18%, #fbdc9cf2 93%, #fbdc9c00);
+			padding: 0.6rem;
+		}
+		.cloth {
+			--step: 6px;
 			gap: 0.8rem;
-			padding-block: 1.25rem;
+			padding: 2.1rem 1.2rem 2rem;
 		}
 		.panel :global(p) {
 			font-size: 1rem;
 		}
 	}
-	/* On a short screen the words reach the edges, so the light does too. */
-	@media (max-height: 30rem) {
-		.panel {
-			background: #fbdc9cf5;
-		}
-	}
 	.dark {
-		background: #140b0be0;
+		background: #140b0ba6;
 		color: var(--cream);
 	}
+	.dark .cloth {
+		--lit: #2b1613;
+	}
 	.dark :global(.plaque) {
-		background: var(--cream);
+		--face: var(--cream);
 		color: var(--ink);
 	}
 	.dark :global(.plaque:is(:hover, :focus-visible)) {
-		background: var(--gold);
+		--face: var(--gold);
 	}
 	.dark :global(.plaque.quiet:not(:hover, :focus-visible)) {
-		background: none;
+		--face: #6b4334;
 		color: var(--cream);
-		box-shadow: inset 0 0 0 2px var(--cream);
 	}
 	/* The title screen: the lit stage itself, a name and a few words. */
 	.bare {
 		background: none;
+		padding-inline: 1.25rem;
 		grid-template-rows: 1fr auto auto 1fr;
 		align-content: stretch;
 		gap: 0;
@@ -125,7 +159,8 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.panel,
-		.panel > :global(*) {
+		.bare > :global(*),
+		.cloth > :global(*) {
 			animation: none;
 		}
 	}

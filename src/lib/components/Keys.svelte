@@ -65,7 +65,7 @@
 		flex: 0 1 9.4%;
 		max-width: 4rem;
 		height: clamp(2.9rem, 7.4dvh, 3.8rem);
-		border-radius: 0.6rem;
+		border-radius: 2px;
 		background: var(--bark);
 		font-size: 1.3rem;
 		font-weight: 650;

@@ -4,16 +4,14 @@ import { likeness, readName } from './names.ts';
 test('ordinary names are kept as they are written', () => {
 	for (const name of [
 		'Tompel',
-		'Siti Nur',
-		'Zoë',
-		'crow-39',
-		'J.R. Oak',
-		'Łukasz',
-		'Ọ́lá',
-		'Hancock'
+		'SitiNur',
+		'crow39',
+		'39crows',
+		'Hancock',
+		'abc',
+		'sixteenletters16'
 	])
 		assert.deepEqual(readName(name), { name });
-	assert.deepEqual(readName('  Two   Words '), { name: 'Two Words' });
 });
 
 test('names that are too short, too long, odd, foul or ours are refused', () => {
@@ -22,18 +20,27 @@ test('names that are too short, too long, odd, foul or ours are refused', () => 
 		39,
 		'',
 		'ab',
-		'seventeen letters',
+		'seventeenletters1',
+		'Siti Nur',
+		' Tompel',
+		'Tompel\n', // a line's end isn't the name's end
+		'crow-39',
+		'J.R.Oak',
+		'a_b',
+		'Zoë',
+		'abc\0',
+		'\x1b[31mred', // a color, in a terminal
+		"x'--",
+		'=1+1',
+		'１２３４', // digits, but not these
 		'a\u202eb\u202ec',
 		'<b>me</b>',
 		'--me--',
-		'\u0301abc', // an accent with no letter
-		'a\u0335\u0336\u0337bc', // a pile of them
-
 		'Тompel', // its first letter is Cyrillic
-		'The Elder',
+		'TheElder',
 		'1trium',
 		'Adm1n',
-		'xx f u c k xx',
+		'xxfuckxx',
 		'K0nt0l'
 	])
 		assert.property(readName(name), 'problem', String(name));

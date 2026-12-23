@@ -7,12 +7,12 @@
 	import Switch from './Switch.svelte';
 
 	const SPANS = [
-		['tonight', 'Tonight'],
-		['ever', 'All time']
+		['tonight', 'Tonight', 'Runs that began tonight. It starts over at midnight UTC.'],
+		['ever', 'All time', 'The best run of each player on any night.']
 	] as const;
 	const TELLINGS = [
-		['dawn', 'Until dawn'],
-		['endless', 'Endless']
+		['dawn', 'Until dawn', "Runs of a night's tale, from Play."],
+		['endless', 'Endless', 'Runs that go on until the granary is empty.']
 	] as const;
 	$effect(() => (board.live ? board.watch() : undefined));
 	const ever = $derived(board.span === 'ever');
@@ -88,7 +88,7 @@
 	{/if}
 	<p class="how">
 		{ever
-			? 'Your best run on any night counts.'
+			? 'Your best run on any night counts. Scores by earlier rules are kept, but not shown.'
 			: 'A new board opens at midnight UTC. Your best run of the night counts.'}
 	</p>
 	<div class="row">
