@@ -14,6 +14,8 @@
 
 	let open = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	/** The keyboard is on the control, so the mouse passing by doesn't take the words away. */
+	let focused = false;
 	/** A finger held it open, so letting go isn't a press. */
 	let held = false;
 
@@ -42,29 +44,37 @@
 		} else close();
 		held = false;
 	}
+	/** Escape puts the words away first. Pressed again, it does what it does on the page. */
+	function escape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !open) return;
+		event.stopPropagation();
+		close();
+	}
 	$effect(() => () => clearTimeout(timer));
 </script>
 
-<svelte:window
-	onkeydowncapture={(event) => event.key === 'Escape' && close()}
-	onpointerdowncapture={() => open && close()}
-/>
+<svelte:window onkeydowncapture={escape} onpointerdowncapture={() => open && close()} />
 
 <!-- It only listens in on the control inside, which is what gets pressed and focused. -->
 <span
 	class={['about', side]}
 	role="presentation"
 	onpointerenter={(event) => rests(event) && soon(true, 250)}
-	onpointerleave={(event) => rests(event) && soon(false, 150)}
+	onpointerleave={(event) => rests(event) && !focused && soon(false, 150)}
 	onpointerdown={touch}
 	onpointerup={lift}
 	onpointercancel={lift}
 	oncontextmenu={(event) => held && event.preventDefault()}
 	onclickcapture={press}
 	onfocusin={({ target }) => {
-		if (!isPlacing() && (target as Element).matches(':focus-visible')) open = true;
+		if (isPlacing() || !(target as Element).matches(':focus-visible')) return;
+		clearTimeout(timer);
+		open = focused = true;
 	}}
-	onfocusout={close}
+	onfocusout={() => {
+		focused = false;
+		close();
+	}}
 >
 	{@render children(id)}
 	<span {id} role="tooltip" class="cut tip" hidden={!open}>{text}</span>

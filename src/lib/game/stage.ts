@@ -61,6 +61,8 @@ const SAYS: Partial<Record<Charm, string>> = {
 	echo: 'Echo'
 };
 
+/** The most listeners drawn. Even on a wide screen the rows are full long before, and newer ones sit in front. */
+const SEATS = 240;
 /** What's told while the swarm passes, and from which second. */
 const FLIGHT: [number, string][] = [
 	[0, 'A great flock is flying south.'],
@@ -922,7 +924,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 						...place,
 						light,
 						x: place.x - share * (view.door + 220),
-						y: place.y - share ** 2 * 70 + Math.sin(clock * 2.6 + one.guest.id) * 7
+						y:
+							place.y -
+							share ** 2 * 70 +
+							(calm.matches ? 0 : Math.sin(clock * 2.6 + one.guest.id) * 7)
 					});
 				else {
 					context.save();
@@ -999,7 +1004,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			? [{ kind: 'cat', from: -9 }, ...seats]
 			: [];
 		// Three rows are all there's room for. In a long night the newest take the oldest's seats.
-		const drawn = everyone.map((seat, index) => ({ ...seat, ...seatFor(index) }));
+		const drawn = everyone.map((seat, index) => ({ ...seat, ...seatFor(index) })).slice(-SEATS);
 		for (const seat of drawn.sort((first, second) => first.row - second.row)) {
 			const up = ease((clock - seat.from) / 0.7);
 			if (clock < seat.from) continue;

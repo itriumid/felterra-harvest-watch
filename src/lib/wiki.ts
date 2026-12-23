@@ -237,7 +237,7 @@ export const CHAPTERS: Chapter[] = [
 				name: 'Passkeys',
 				says: [
 					'You sign in with your fingerprint, your face or your screen lock. There is no password to remember.',
-					'We keep a random number, your name and the public half of your passkey, and nothing else about you.'
+					'We keep a random number, your name and the public half of your passkey. With each run you put on the board we also keep its score, when it was played and the letters you typed, so it can be checked. Nothing else about you.'
 				]
 			},
 			{

@@ -171,6 +171,25 @@ test('what a menu word means comes up on hover, on focus and when held', async (
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('ArrowDown');
 	await expect(tip).toContainText('how a chain works');
+	// The mouse passing by doesn't take it from the keyboard.
+	await page.getByRole('button', { name: 'learn' }).hover();
+	await page.mouse.move(2, 2);
+	await page.waitForTimeout(300);
+	await expect(tip).toContainText('how a chain works');
+
+	// Escape puts it away without carrying on a stopped game.
+	await page.keyboard.type('play');
+	await expect(page.getByText('Night 1')).toBeVisible();
+	await page.keyboard.press('Escape');
+	const paused = page.getByRole('heading', { name: 'The lamp is waiting' });
+	await expect(paused).toBeVisible();
+	await page.getByRole('button', { name: 'Music' }).hover();
+	await expect(tip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tip).toHaveCount(0);
+	await expect(paused).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(paused).toHaveCount(0);
 });
 
 test('the wiki opens from the menu, and leads back', async ({ page, isMobile }) => {
