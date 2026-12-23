@@ -133,6 +133,8 @@ Workers Builds deploys `main`, so **anything merged ships.**
   their buttons come up where the letters were.
 - **The wiki takes its numbers from the rules** (`src/lib/wiki.ts`). Explain a new guest, charm or
   key there.
+- **An upgrade shows its work on the stage,** behind the words and never over them, and `src/lib/kit.ts` says what
+  it's doing. A new one needs both.
 - **What a control means goes in a `Tip`,** which is also its description for screen readers.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.

@@ -252,7 +252,7 @@ test('menus and cards can be typed, and walked with the arrows', async ({ page, 
 	await page.keyboard.press('ArrowRight');
 	await page.keyboard.type(night.offers[1]);
 	await expect(panel(page)).toHaveCount(0);
-	await expect(page.getByText('Night')).toBeVisible();
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
 });
 
 test('a card can be tapped', async ({ page, isMobile }) => {
@@ -260,6 +260,45 @@ test('a card can be tapped', async ({ page, isMobile }) => {
 	const card = page.locator('.offer').nth(2);
 	await (isMobile ? card.tap() : card.click());
 	await expect(panel(page)).toHaveCount(0);
+});
+
+test('an upgrade says what it does, beside the granary and on the pause screen', async ({
+	page,
+	isMobile
+}) => {
+	const kit = '&kit=gong,lantern,knot,saga';
+	await open(page, `?seed=1&auto=40&from=99999&charm${kit}${isMobile ? '&touch' : ''}`);
+	const card = page.locator('.offer').first();
+	const taken = await card.locator('b').innerText();
+	await (isMobile ? card.tap() : card.click());
+	const mine = page.getByRole('group', { name: 'Your upgrades' });
+	await expect(mine.getByRole('button')).toHaveCount(5);
+	const tip = page.locator('[role="tooltip"]:visible');
+	// The first and the last stand nearest the edges.
+	for (const [name, says] of [
+		['Firefly Lantern', 'Always at work'],
+		[taken, taken]
+	]) {
+		const emblem = mine.getByRole('button', { name });
+		await (isMobile ? emblem.tap() : emblem.hover());
+		await expect(tip).toContainText(name);
+		await expect(tip).toContainText(says);
+		const { x, width } = (await tip.boundingBox())!;
+		expect(x).toBeGreaterThanOrEqual(0);
+		expect(x + width).toBeLessThanOrEqual(page.viewportSize()!.width);
+		// The next letter puts it away, so it never lies over the words for long.
+		if (isMobile) await page.getByRole('button', { name: 'q', exact: true }).tap();
+		else await page.keyboard.press('q');
+		await expect(tip).toHaveCount(0);
+		if (!isMobile) await page.mouse.move(2, 2);
+	}
+	await press(page, 'Pause and menu', isMobile);
+	const list = page.getByRole('list', { name: 'Your upgrades' });
+	await expect(list.getByRole('listitem')).toHaveCount(5);
+	await expect(list).toContainText('Forgives one broken chain in every scene.');
+	await expect(page.getByRole('button', { name: 'Carry on' })).toBeInViewport();
+	await press(page, 'Carry on', isMobile);
+	await expect(list).toHaveCount(0);
 });
 
 test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
@@ -413,6 +452,8 @@ for (const [name, query] of [
 	['join', ''],
 	['rename', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
+	['paused', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
+	['upgrades', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
 	['ending', '?seed=1&auto=60&from=99999'],
 	['lost ending', '?seed=1&auto=9&from=99999'],
 	['endless ending', '?seed=1&auto=30&from=99999&endless']
@@ -435,6 +476,12 @@ for (const [name, query] of [
 		if (['board', 'join', 'rename'].includes(name)) {
 			await page.getByRole('button', { name: 'board' }).click();
 			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
+		}
+		if (['paused', 'upgrades'].includes(name)) {
+			await page.locator('.offer').first().click();
+			await expect(panel(page)).toHaveCount(0);
+			if (name === 'paused') await page.keyboard.press('Escape');
+			else await page.locator('.kit button').first().hover();
 		}
 		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
 		if (name === 'rename') await page.getByRole('button', { name: 'Change name' }).click();

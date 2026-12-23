@@ -19,7 +19,7 @@ Nobody is hurt, and nobody is the villain. Everyone is equal in Felterra, includ
 ## A night
 
 1. **Title.** The game's name, and a wall of words to type: play, endless, learn, board, wiki, and records once there are any. The words stay bare; what they mean comes up when one is hovered, focused or held. No story here.
-2. **Six scenes and a finale.** Dusk to deep night. After three of them, pick one of three charms: the storyteller's instruments and tricks. There are ten, none is offered twice in a night, and each one stands beside the granary and can be seen doing its work.
+2. **Six scenes and a finale.** Dusk to deep night. After three of them, pick one of three charms: the storyteller's instruments and tricks. There are ten, none is offered twice in a night, and each one stands beside the granary and can be seen doing its work, out on the stage where it helps: the scarecrow comes up at the door, the loose knot catches the thread, the kite holds the links it saved. Pointing at one or tapping it says what it does and whether it's ready, and so does the pause screen.
 3. **The finale** is the guest who won't sit down, carrying the tale's last sentence. A different guest for different tales.
 4. **The swarm,** once, right after the last guest. A great flock passes on its way south, more than anyone can answer. It never takes rice: the cats carry the sacks to safety first, and whoever isn't answered flies straight on. It can only be won from.
 5. **Dawn.** The lamp goes out, the screen turns pale, and the listeners you won over eat together. More listeners, a fuller scene.

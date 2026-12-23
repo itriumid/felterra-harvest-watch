@@ -75,7 +75,7 @@ function guest(kind: Kind, name: string, says: string[]): Entry {
 /** What else is good to know about each charm. */
 const TIPS: Record<Charm, string> = {
 	scarecrow: 'It dims once both guests have been sent away. The swarm never uses it up.',
-	echo: 'Look for two words that share a first letter, and tell the nearer one.',
+	echo: 'Look for two words that share a first letter, and tell the nearer one. It dims while it rests.',
 	knot: 'It dims when it has been used, and is tied again when the next scene begins.',
 	greedy: 'It never takes your last sack.',
 	gong: 'It sounds at a chain of 4, 8, 12 and so on.',
@@ -203,7 +203,7 @@ export const CHAPTERS: Chapter[] = [
 	{
 		id: 'charms',
 		name: 'Charms',
-		about: `After the ${list(nights)} scene the Elder lends you one of three. You keep it for the whole run. In endless there are two more, after the ${list(later)} scene.`,
+		about: `After the ${list(nights)} scene the Elder lends you one of three. You keep it for the whole run. In endless there are two more, after the ${list(later)} scene. Point at one beside the granary, or tap it, to read what it does. The pause screen lists them all.`,
 		entries: (Object.keys(CHARMS) as Charm[]).map((charm) => ({
 			id: charm,
 			name: CHARMS[charm].name,

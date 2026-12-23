@@ -6,6 +6,7 @@
 	import Header from '#lib/components/Header.svelte';
 	import Join from '#lib/components/Join.svelte';
 	import Keys from '#lib/components/Keys.svelte';
+	import Kit from '#lib/components/Kit.svelte';
 	import Lesson from '#lib/components/Lesson.svelte';
 	import Paused from '#lib/components/Paused.svelte';
 	import Records from '#lib/components/Records.svelte';
@@ -79,6 +80,8 @@
 		<Records />
 	{:else if session.screen === 'lesson'}
 		<Lesson />
+	{:else if session.screen === 'play'}
+		<Kit />
 	{:else if session.screen === 'charm'}
 		<Charms />
 	{:else if session.screen === 'paused'}

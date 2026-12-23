@@ -21,6 +21,7 @@ import { makeNight, nightAt, taleOf, type Night } from './game/nights.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
 import * as online from './online.ts';
+import { owned, type Owned } from './kit.ts';
 import { board } from './board.svelte.ts';
 import { outdated } from './told.ts';
 
@@ -73,6 +74,8 @@ class Session {
 	endless = $state(false);
 	/** The run has ended, though its last moment may still be on stage. */
 	over = $state(false);
+	/** The upgrades this run has, and what each is doing. */
+	kit = $state.raw<Owned[]>([]);
 	offers = $state.raw<Charm[]>([]);
 	/** The card that was just picked, while its picture gets ready to fly. */
 	taken = $state<Charm | null>(null);
@@ -467,7 +470,19 @@ class Session {
 		this.score = this.#run?.score ?? 0;
 		this.links = this.#run?.links ?? 0;
 		this.scene = this.#run?.scene ?? 0;
+		this.#equip();
 	}
+
+	/** Echo's rest runs out by itself, so this is asked every frame, and only passes on what's new. */
+	#equip() {
+		const kit = this.#run ? owned(this.#run) : [];
+		const same = (one: Owned, index: number) =>
+			one.charm === this.kit[index]?.charm && one.now === this.kit[index].now;
+		if (kit.length !== this.kit.length || !kit.every(same)) this.kit = kit;
+	}
+
+	/** Where an upgrade stands on the stage, in the page's pixels. */
+	spotFor = (index: number) => this.#stage?.spotFor(index) ?? { x: 0, y: 0, radius: 0 };
 
 	/** Who was where before something happened, so the stage can show them leaving. */
 	#snapshot = (run: Run): Before => ({
@@ -486,6 +501,7 @@ class Session {
 			if (run.phase === 'playing') this.#typist?.(run);
 			if (run.events.length) this.#react(run, before);
 		}
+		this.#equip();
 	}
 
 	/** Shows and plays whatever just happened. */

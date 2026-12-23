@@ -1,11 +1,13 @@
 // Draws the night: the lit cloth, the terraces, the guests and their words, the chain's thread and
 // whoever is listening. It only looks at the run; the rules never depend on it.
 import {
+	ECHO_RESTS,
 	FAR,
 	LIT,
 	SACKS,
 	links,
 	promised,
+	spent,
 	target,
 	type Charm,
 	type Guest,
@@ -61,6 +63,8 @@ const SAYS: Partial<Record<Charm, string>> = {
 	echo: 'Echo'
 };
 
+/** Seconds a sack takes to come back. */
+const HOPS = 0.75;
 /** The most listeners drawn. Even on a wide screen the rows are full long before, and newer ones sit in front. */
 const SEATS = 240;
 /** What's told while the swarm passes, and from which second. */
@@ -98,6 +102,8 @@ type Passing = { from: number; lasts: number } & (
 	  }
 	| { is: 'wave'; x: number; y: number }
 	| { is: 'thread'; x: number; y: number; to: Point }
+	| { is: 'scarecrow' }
+	| { is: 'tap'; x: number; y: number }
 );
 interface Box extends Point {
 	width: number;
@@ -145,7 +151,12 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	let clock = 0;
 	let going: Passing[] = []; // guests on their way out of the play, and short-lived marks
 	let seats: { kind: Listener; from: number }[] = [];
-	let fallen: { words: string[]; from: number } | null = null;
+	let fallen: { words: string[]; from: number; after: number } | null = null; // after: how many didn't fall
+	let held: { words: string[]; from: number } | null = null; // links the kite caught
+	let caught: { word: number; from: number } | null = null; // the word the loose knot tied on
+	let doubled: { word: number; from: number } | null = null; // a long word that counted twice
+	let cakes = 0; // where the rice cakes stand
+	let hop: { sack: number; from: number } | null = null; // a sack on its way back from the rice cakes
 	/** When the cats came for the rice, and when they brought it back. */
 	let haul: { from: number; home: number | null } | null = null;
 	let spoken: Point | null = null; // where the last finished word was
@@ -328,6 +339,23 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		context.closePath();
 	}
 
+	/** The rice cakes send a sack over to its place. */
+	function hopping(
+		x: number,
+		y: number,
+		{ back, scale, light }: { back: number; scale: number; light: string }
+	) {
+		const from = placeFor(cakes);
+		context.save();
+		context.translate(
+			from.x + (x - from.x) * back,
+			from.y + (y - from.y) * back - Math.sin(back * Math.PI) * 190
+		);
+		context.rotate((back - 1) * 0.5);
+		sack(context, { x: 0, y: 0, scale, light, full: true });
+		context.restore();
+	}
+
 	/** The rice by the granary. While the swarm passes, the cats carry it off to the left and back again. */
 	function rice(count: number, light: string) {
 		const { tall, bottom } = view;
@@ -335,10 +363,12 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		for (let index = 0; index < SACKS; index++) {
 			const stands = tall ? 40 + index * 50 : 278 + index * 56;
 			const y = bottom - 34;
-			const full = index < count;
+			const back = hop?.sack === index ? (clock - hop.from) / HOPS : 1;
+			const full = index < count && back >= 1;
 			const put = (x: number, up = 0) => sack(context, { x, y: y - up, scale, light, full: true });
 			if (!haul || !full) {
 				sack(context, { x: stands, y, scale, light, full });
+				if (back < 1) hopping(stands, y, { back, scale, light });
 				continue;
 			}
 			const away = haul.home === null;
@@ -546,15 +576,27 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	}
 
 	/** The chain's last words, strung from the granary's roof. */
-	function garland(words: string[], drop: number, alpha: number, toward?: Point | null) {
-		if (!words.length) return;
+	function garland(
+		words: string[],
+		drop: number,
+		alpha: number,
+		{ toward, after = 0 }: { toward?: Point | null; after?: number } = {}
+	): Point[] {
+		if (!words.length) return [];
+		const current = toward !== undefined;
+		const slack = current && caught && !calm.matches ? slackness(clock - caught.from) : 0;
 		const count = view.tall ? 4 : 6;
 		const shown = words.slice(-count);
 		const [startX, gap] = [view.tall ? 74 : 110, view.tall ? 128 : 138];
 		const points = shown.map((word, index) => ({
 			word,
-			x: startX + index * gap,
-			y: view.top + 58 + Math.sin(index * 1.3) * 7 + drop * (1 + index * 0.35)
+			x: startX + (index + after) * gap,
+			y:
+				view.top +
+				58 +
+				Math.sin((index + after) * 1.3) * 7 +
+				drop * (1 + index * 0.35) +
+				slack * (index === shown.length - 1 ? 40 : index * 5)
 		}));
 		context.globalAlpha = alpha;
 		const thread = new Path2D();
@@ -577,11 +619,12 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		context.strokeStyle = GOLD;
 		context.lineWidth = 5;
 		context.stroke(thread);
+		if (current) ties(points, words.length - shown.length);
 		context.font = `600 ${Math.max(view.tall ? 25 : 22, view.legible * 0.75)}px ${WORDS}`;
 		context.textAlign = 'center';
 		context.textBaseline = 'alphabetic';
 		points.forEach(({ word, x, y }, index) => {
-			if (toward !== undefined && index === points.length - 1) {
+			if (current && index === points.length - 1) {
 				// The last word holds the letter the next one must start with, so that letter is lit up.
 				context.font = `600 ${Math.max(view.tall ? 32 : 29, view.legible)}px ${WORDS}`;
 				context.textAlign = 'left';
@@ -622,6 +665,97 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			context.fillText(word, x, y - 17);
 		});
 		context.globalAlpha = 1;
+		return points;
+	}
+
+	/** The new word drops, and the loose knot pulls it back up. */
+	const slackness = (since: number) => (since < 0.55 ? Math.sin((since / 0.55) * Math.PI) : 0);
+
+	/** What the upgrades did to the thread: the loose knot in it, and the second link of a long word. */
+	function ties(points: Point[], hidden: number) {
+		const before = (word: number) => {
+			const [first, second] = [points[word - hidden - 1], points[word - hidden]];
+			return first && second && { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 + 9 };
+		};
+		if (caught) {
+			const share = (clock - caught.from) / 1.7;
+			const place = before(caught.word);
+			if (share < 1 && place) {
+				context.globalAlpha = Math.min(1, (1 - share) * 4);
+				const pull = calm.matches ? 1 : ease((share - 0.15) / 0.3);
+				emblem(context, 'knot', { ...place, scale: 1 - pull * 0.45, light: CREAM });
+				context.globalAlpha = 1;
+			} else if (share >= 1) caught = null;
+		}
+		if (doubled) {
+			const share = (clock - doubled.from) / 1.2;
+			const place = before(doubled.word);
+			if (share < 1 && place) {
+				const pop = calm.matches ? 0 : Math.max(0, 1 - share * 5) * 6;
+				for (const [color, radius] of [
+					[INK, 9 + pop],
+					[GOLD, 5 + pop]
+				] as const) {
+					context.fillStyle = color;
+					context.globalAlpha = Math.min(1, (1 - share) * 4);
+					context.beginPath();
+					context.arc(place.x, place.y, radius, 0, 7);
+					context.fill();
+				}
+				context.globalAlpha = 1;
+			} else if (share >= 1) doubled = null;
+		}
+	}
+
+	/** The links the kite saved hang from it for a moment, and are then drawn back up into the chain. */
+	function kite(run: Run) {
+		if (!held) return;
+		const share = (clock - held.from) / 1.9;
+		if (share >= 1) return void (held = null);
+		const [up, back] = calm.matches
+			? [1, 0]
+			: [ease((clock - held.from) / 0.8), Math.max(0, (share - 0.72) / 0.28)];
+		const fade = Math.min(1, (1 - share) * 4);
+		const points = garland(held.words, (30 + up * 62) * (1 - back ** 2), fade);
+		const from = placeFor(run.charms.indexOf('kite'));
+		const end = points.at(-1)!;
+		const rest = { x: end.x + (view.tall ? 96 : 130), y: end.y + 52 };
+		const [x, y] = [from.x + (rest.x - from.x) * up, from.y + (rest.y - from.y) * up];
+		context.globalAlpha = fade;
+		context.strokeStyle = INK;
+		context.lineWidth = 3;
+		context.beginPath();
+		context.moveTo(x, y);
+		context.quadraticCurveTo((x + end.x) / 2, Math.max(y, end.y) + 24, end.x, end.y);
+		context.stroke();
+		emblem(context, 'kite', {
+			x,
+			y,
+			scale: view.tall ? 0.9 : 1.1,
+			light: CREAM,
+			time: calm.matches ? 0 : clock * 2
+		});
+		context.globalAlpha = 1;
+	}
+
+	/** The scarecrow comes up out of the field at the door, and goes down again. */
+	function scarecrow(from: number, light: string) {
+		const since = clock - from;
+		const up = calm.matches ? 1 : ease(since / 0.4) * (1 - Math.max(0, (since - 1.4) / 0.4) ** 2);
+		const ground = view.bottom - 104;
+		const scale = 1.75 * view.size;
+		context.save();
+		context.beginPath();
+		context.rect(0, view.top, view.width, ground - view.top);
+		context.clip();
+		emblem(context, 'scarecrow', {
+			x: view.door + 14,
+			y: ground - 54 * scale + (1 - up) * 116 * scale,
+			scale,
+			light,
+			time: calm.matches ? 0 : clock * 2
+		});
+		context.restore();
 	}
 
 	function seatFor(index: number) {
@@ -668,26 +802,34 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				context.stroke();
 				context.globalAlpha = 1;
 			}
-			// A scarecrow who has sent both guests away is done, and dims.
-			const spent = (charm === 'scarecrow' && !run.scarecrows) || (charm === 'knot' && !run.knot);
-			context.globalAlpha = spent && !flare ? 0.45 : 1;
 			context.fillStyle = INK;
 			context.beginPath();
 			context.arc(x, y, radius + 4, 0, 7);
 			context.fill();
-			const cloth = mix(light, '#fff8e6', 0.35 + flare * 0.5);
-			context.fillStyle = cloth;
-			context.beginPath();
-			context.arc(x, y, radius, 0, 7);
-			context.fill();
-			emblem(context, charm, {
-				x,
-				y,
-				scale: (radius / 42) * 0.62,
-				light: cloth,
-				time: calm.matches ? 0 : clock
-			});
-			context.globalAlpha = 1;
+			const bright = mix(light, '#fff8e6', 0.35 + flare * 0.5);
+			/** The emblem on its cloth, from the bottom up to this share of it. */
+			const cloth = (color: string, share = 1) => {
+				context.save();
+				context.beginPath();
+				context.rect(x - radius, y + radius - radius * 2 * share, radius * 2, radius * 2 * share);
+				context.clip();
+				context.fillStyle = color;
+				context.beginPath();
+				context.arc(x, y, radius, 0, 7);
+				context.fill();
+				emblem(context, charm, {
+					x,
+					y,
+					scale: (radius / 42) * 0.62,
+					light: color,
+					time: calm.matches ? 0 : clock
+				});
+				context.restore();
+			};
+			// One that's used up goes dark. One that rests lights up again from the bottom.
+			if (!spent(run, charm) || flare) return cloth(bright);
+			cloth(mix(bright, INK, 0.5));
+			if (charm === 'echo') cloth(bright, 1 - run.rest / ECHO_RESTS);
 		});
 	}
 
@@ -779,14 +921,19 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		if (event.type === 'turned' && guest)
 			going.push({ is: 'guest', guest, place: placeOf(guest), from: clock, lasts: 1.1 });
 		if (event.type === 'broke') {
-			fallen = { words: before.chain, from: clock };
+			// The kite catches the first of the links that can be seen, and the others fall.
+			const seen = before.chain.slice(view.tall ? -4 : -6);
+			const saved = event.kept ? Math.ceil(seen.length / 3) : 0;
+			fallen = { words: seen.slice(saved), from: clock, after: saved };
+			if (saved) held = { words: seen.slice(0, saved), from: clock };
 			going.push({
 				is: 'mark',
 				mark: event.kept
 					? `The kite kept ${event.kept} of ${event.links}`
 					: `Chain of ${event.links} ended`,
-				x: view.tall ? 210 : 260,
-				y: view.top + 150,
+				// Beside the kite, if it caught any, and not over the links it holds.
+				x: (view.tall ? 210 : 260) + (saved ? 290 : 0),
+				y: view.top + (saved ? 215 : 150),
 				from: clock,
 				lasts: 1.4
 			});
@@ -794,14 +941,40 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		if (event.type === 'lit') {
 			flares.set(event.charm, clock);
 			const { x, y } = placeFor(run.charms.indexOf(event.charm));
+			const word = run.chain.length - 1;
+			// Where it does its work, and so where it says it.
+			let place = { x, y: y - 62 };
+			if (event.charm === 'scarecrow') {
+				going.push({ is: 'scarecrow', from: clock, lasts: 1.8 });
+				place = { x: view.door + 14, y: view.bottom - 104 - 245 * view.size };
+			}
+			if (event.charm === 'knot') {
+				caught = { word, from: clock };
+				const count = Math.min(run.chain.length, view.tall ? 4 : 6);
+				place = {
+					x: (view.tall ? 74 : 110) + (count - 1.5) * (view.tall ? 128 : 138),
+					y: view.top + 200
+				};
+			}
+			if (event.charm === 'saga') doubled = { word, from: clock };
+			if (event.charm === 'drum' && spoken)
+				going.push({ is: 'tap', x: spoken.x, y: spoken.y, from: clock, lasts: 0.45 });
+			if (event.charm === 'cakes') {
+				// Unless the cats are only just bringing the rice home.
+				const busy = haul && (haul.home === null || clock - haul.home < 4);
+				if (!busy && !calm.matches) {
+					hop = { sack: run.sacks - 1, from: clock };
+					cakes = run.charms.indexOf('cakes');
+				}
+				place = { x: view.tall ? 160 : 390, y: view.bottom - 92 };
+			}
 			const says = SAYS[event.charm];
 			if (says)
 				going.push({
 					is: 'mark',
 					mark: says,
 					scale: 0.8,
-					x,
-					y: y - 62,
+					...place,
 					from: clock,
 					lasts: 1.2
 				});
@@ -879,13 +1052,21 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			y: bottom - 150 * size - 14 - (tall ? 46 : 0),
 			scale: size * (tall ? 0.95 : 1)
 		};
+		// The greedy granary gulps whenever it's paid.
+		const gulp = calm.matches ? 0 : Math.max(0, 1 - (clock - (flares.get('greedy') ?? -9)) / 0.35);
+		context.save();
+		context.translate(house.x, bottom);
+		context.scale(1 - Math.sin(gulp * Math.PI) * 0.03, 1 + Math.sin(gulp * Math.PI) * 0.045);
+		context.translate(-house.x, -bottom);
 		granary(context, { ...house, light });
+		context.restore();
 		if (run && run.swarm !== null) haul ??= { from: clock - 9, home: null };
 		else if (haul && haul.home === null) haul.home = clock;
 		if (run && seen) skeins();
+		going = going.filter((one) => clock - one.from < one.lasts);
+		for (const one of going) if (one.is === 'scarecrow') scarecrow(one.from, light);
 		rice(run?.sacks ?? SACKS, light);
 
-		going = going.filter((one) => clock - one.from < one.lasts);
 		if (run && seen) kit(run, light);
 		// The title screen's company; small phones have room for fewer.
 		if (!run && canvas.clientHeight > 420)
@@ -958,6 +1139,20 @@ export function makeStage(canvas: HTMLCanvasElement) {
 						context.arc(one.x, one.y, 40 + ease(spread) * width * 0.8, 0, 7);
 						context.stroke();
 					}
+				if (one.is === 'tap') {
+					// Two short beats to each side of the word that was kept whole.
+					context.globalAlpha = 1 - share;
+					context.strokeStyle = CREAM;
+					context.lineCap = 'round';
+					context.lineWidth = 6;
+					context.beginPath();
+					for (const side of [-1, 1])
+						for (const tilt of [-14, 14]) {
+							context.moveTo(one.x + side * (70 + share * 26), one.y + tilt);
+							context.lineTo(one.x + side * (92 + share * 34), one.y + tilt * 1.7);
+						}
+					context.stroke();
+				}
 				if (one.is === 'thread') {
 					context.globalAlpha = 1 - share ** 2;
 					context.strokeStyle = CREAM;
@@ -992,16 +1187,17 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			for (const id of lifts.keys()) if (!places.has(id)) lifts.delete(id);
 			if (fallen) {
 				const share = (clock - fallen.from) / 0.8;
-				if (share < 1) garland(fallen.words, share ** 2 * 260, 1 - share);
+				if (share < 1) garland(fallen.words, share ** 2 * 260, 1 - share, { after: fallen.after });
 				else fallen = null;
 			}
-			garland(run.chain, 0, 1, toward);
-			// What was earned goes behind the words still to be typed.
+			kite(run);
+			garland(run.chain, 0, 1, { toward });
+			// Whatever floats up goes behind the words still to be typed.
+			marks(false);
 			marks(true);
 			// Farthest first, so the word being typed is always on top.
 			for (const one of plaques.reverse()) one.paint();
 			context.textAlign = 'center';
-			marks(false);
 			flight();
 		}
 		context.restore();
@@ -1033,6 +1229,11 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		gain(charm: Charm, x: number, y: number) {
 			if (!calm.matches) gained.set(charm, { x, y, from: clock });
 		},
+		/** Where a charm stands, in pixels of the page. */
+		spotFor(index: number) {
+			const { x, y, radius } = placeFor(index);
+			return { x: x * view.unit, y: y * view.unit, radius: (radius + 4) * view.unit };
+		},
 		/** Seats these listeners at once, without their walk. */
 		fill(kinds: Kind[], shade: number) {
 			sky = shade;
@@ -1041,7 +1242,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		reset() {
 			going = [];
 			seats = [];
-			fallen = spoken = missed = haul = null;
+			fallen = held = caught = doubled = hop = spoken = missed = haul = null;
 			for (const memory of [lifts, gained, flares, pushed]) memory.clear();
 		},
 		close: () => observer.disconnect(),

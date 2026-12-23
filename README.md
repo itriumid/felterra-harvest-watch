@@ -39,6 +39,7 @@ The server, which hands out runs and checks them:
 Around it:
 
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
+- `src/lib/kit.ts`: what each upgrade is doing right now, in words
 - `src/lib/online.ts`: asking the server for runs, and having them checked
 - `src/lib/board.svelte.ts`, `turnstile.ts`: the board, signing in and the bot check, as the page sees them
 - `src/lib/told.ts`: what players are told when something goes wrong, and whether the page is older than the game
