@@ -68,29 +68,69 @@ h2 {
 	font-family: var(--carved);
 	font-weight: 400;
 }
+/* Carved wood: square, with each corner cut in two steps, as on the wall panels of a Javanese house.
+   The shape is painted behind the content, so outlines and tooltips aren't cut off with it. */
+.cut,
 .plaque {
-	background: var(--ink);
+	/* Set here and not left to inherit, or a panel would color the ones inside it. */
+	--face: var(--ink);
+	--step: 5px;
+	--far: calc(100% - var(--step));
+	--two: calc(var(--step) * 2);
+	--off: calc(100% - var(--two));
+	--shape: polygon(
+		0 var(--two),
+		var(--step) var(--two),
+		var(--step) var(--step),
+		var(--two) var(--step),
+		var(--two) 0,
+		var(--off) 0,
+		var(--off) var(--step),
+		var(--far) var(--step),
+		var(--far) var(--two),
+		100% var(--two),
+		100% var(--off),
+		var(--far) var(--off),
+		var(--far) var(--far),
+		var(--off) var(--far),
+		var(--off) 100%,
+		var(--two) 100%,
+		var(--two) var(--far),
+		var(--step) var(--far),
+		var(--step) var(--off),
+		0 var(--off)
+	);
+	position: relative;
+	isolation: isolate;
 	color: var(--cream);
-	border-radius: 2rem;
+}
+.cut::before,
+.plaque::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	clip-path: var(--shape);
+	background: var(--face);
+	transition: background-color 0.2s;
+}
+.plaque {
 	padding: 0.8rem 1.75rem;
 	font-weight: 650;
 	font-size: 1.125rem;
-	transition:
-		background-color 0.2s,
-		scale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+	transition: scale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .plaque:is(:hover, :focus-visible) {
-	background: var(--gold);
+	--face: var(--gold);
 	color: var(--ink);
 	outline-color: transparent;
 }
 .plaque:active {
 	scale: 0.97;
 }
+/* The lesser choices are lighter wood. */
 .quiet:not(:hover, :focus-visible) {
-	background: none;
-	color: var(--ink);
-	box-shadow: inset 0 0 0 2px var(--ink);
+	--face: #6b4334;
 }
 .row {
 	display: flex;
@@ -116,7 +156,9 @@ h2 {
 	justify-items: center;
 }
 @media (prefers-reduced-motion: reduce) {
-	.plaque {
+	.plaque,
+	.cut::before,
+	.plaque::before {
 		transition: none;
 	}
 }

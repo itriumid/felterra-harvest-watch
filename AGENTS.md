@@ -95,7 +95,8 @@ it: `pnpm build && npx wrangler deploy` does.
   and draw chance only from the run's seed: never `Math.random`, `Date` or the frame rate. `replay`
   must reach the recorded score, and the tests check it.
 - **Raise `RULES` in `rules.ts`** whenever the same letters could score differently, words and tales
-  included. The server refuses runs played by other rules, and a test notices a missed one.
+  included. The server refuses runs played by other rules, and a test notices a missed one. If the
+  scores no longer compare, raise `COMPARES_SINCE` too, and the boards start over.
 - **The server decides.** `src/lib/server/` and `src/routes/api/` hand out each run's number in a
   signed ticket and play its recording again. Never accept a score, a number or a time from the
   browser. An address is only counted for the rate limit, never stored.
@@ -127,6 +128,9 @@ it: `pnpm build && npx wrangler deploy` does.
   connections, that made the game itself arrive later.
 - **Panels that cut into typing wait for thumbs to rest** (`interrupts` in `Panel.svelte`), because
   their buttons come up where the letters were.
+- **The wiki takes its numbers from the rules** (`src/lib/wiki.ts`). Explain a new guest, charm or
+  key there.
+- **What a control means goes in a `Tip`,** which is also its description for screen readers.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.
 - **The night and its tale are only named during a run,** never on the menu.

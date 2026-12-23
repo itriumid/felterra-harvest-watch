@@ -108,6 +108,6 @@
 	li :global(canvas) {
 		width: 4rem;
 		height: 4rem;
-		border-radius: 50%;
+		border: 3px solid var(--ink);
 	}
 </style>

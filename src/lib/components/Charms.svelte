@@ -16,7 +16,7 @@
 			<button
 				type="button"
 				class={[
-					'offer',
+					'cut offer',
 					{ taken: session.taken === charm, passed: session.taken && session.taken !== charm }
 				]}
 				onclick={() => session.pick(charm)}
@@ -45,26 +45,22 @@
 	.offer {
 		display: flex;
 		flex-direction: column;
-		background: var(--ink);
-		color: var(--cream);
-		border-radius: 1.4rem;
-		padding: 0.6rem 0.6rem 1.1rem;
+		--step: 6px;
+		padding: 0.8rem 0.8rem 1.1rem;
 		transition:
 			translate 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-			background-color 0.2s,
 			opacity 0.25s,
 			scale 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 	}
 	.offer :global(canvas) {
 		width: 100%;
-		height: clamp(8rem, 27vh, 13rem);
-		border-radius: 0.95rem;
+		height: clamp(8rem, 24vh, 13rem);
 	}
 	.offer:is(:hover, :focus-visible) {
 		translate: 0 -0.4rem;
 	}
 	.offer:is(:hover, :focus-visible, .taken) {
-		background: var(--gold);
+		--face: var(--gold);
 		color: var(--ink);
 		outline-color: transparent;
 	}
@@ -95,7 +91,6 @@
 	}
 	.word {
 		align-self: center;
-		border-radius: 2rem;
 		box-shadow: inset 0 0 0 2px #a07d68;
 		padding: 0.25rem 1.1rem 0.35rem;
 		font-size: 1.2rem;

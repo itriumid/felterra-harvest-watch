@@ -2,6 +2,8 @@
 // The rules (`game/rules.ts`) stay plain. The run changes 60 times a second, so it isn't reactive;
 // what the page shows of it is copied out when something happens.
 
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
 import { read, write } from './store.ts';
 import { CHARMS, TICKS } from './game/rules.ts';
 import {
@@ -90,7 +92,14 @@ class Session {
 	words = $derived.by<string[]>(() => {
 		if (this.screen === 'charm') return this.offers;
 		if (this.screen !== 'title') return [];
-		return ['play', 'endless', 'learn', 'board', ...(this.results.length ? ['records'] : [])];
+		return [
+			'play',
+			'endless',
+			'learn',
+			'board',
+			'wiki',
+			...(this.results.length ? ['records'] : [])
+		];
 	});
 	/** Where the board leads back to. A run that just ended is still there after a look at it. */
 	origin = $state<'title' | 'ending'>('title');
@@ -118,7 +127,8 @@ class Session {
 		this.#flags = new URLSearchParams(location.search);
 		this.#calm = matchMedia('(prefers-reduced-motion: reduce)');
 		const stage = (this.#stage = makeStage(canvas));
-		if (matchMedia('(pointer: coarse)').matches) this.pace = 'touch';
+		// Only at first: whoever comes back from the wiki keeps what they chose.
+		if (!this.ready && matchMedia('(pointer: coarse)').matches) this.pace = 'touch';
 		if (read('sound') === false) this.toggleSound(false);
 		if (read('music') === false) this.toggleMusic(false);
 		this.menu();
@@ -268,6 +278,7 @@ class Session {
 		else if (word === 'endless') this.begin(true);
 		else if (word === 'learn') this.learn();
 		else if (word === 'board') this.showBoard();
+		else if (word === 'wiki') void goto(resolve('/wiki'));
 		else if (word === 'records') this.records();
 	}
 

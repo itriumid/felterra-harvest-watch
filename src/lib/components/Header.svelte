@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { session } from '#lib/session.svelte.js';
+	import Tip from './Tip.svelte';
 
 	const running = $derived(['lesson', 'play', 'paused', 'charm'].includes(session.screen));
 
@@ -13,15 +14,19 @@
 
 <header>
 	{#if running && !session.over}
-		<button
-			type="button"
-			class="leave"
-			aria-label="Pause and menu"
-			title="Pause and menu"
-			onclick={(event) => press(event, () => session.leave())}
-		>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-		</button>
+		<Tip text="Stops the game. Escape does it too." side="under-left">
+			{#snippet children(about)}
+				<button
+					type="button"
+					class="leave"
+					aria-label="Pause and menu"
+					aria-describedby={about}
+					onclick={(event) => press(event, () => session.leave())}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+				</button>
+			{/snippet}
+		</Tip>
 	{/if}
 	<p class="night">
 		{#if session.telling && session.endless}
@@ -39,39 +44,60 @@
 		</p>
 	{/if}
 	<div class="switches">
-		<button
-			type="button"
-			aria-pressed={session.musicOn}
-			aria-label="Music"
-			title="Music"
-			onclick={(event) => press(event, () => session.toggleMusic())}
+		<Tip
+			text={session.musicOn
+				? 'Music is on. Press to turn it off.'
+				: 'Music is off. Press to turn it on.'}
+			side="under-right"
 		>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M9 18V6l11-2v12" />
-				<circle cx="6.5" cy="18" r="2.5" />
-				<circle cx="17.5" cy="16" r="2.5" />
-				{#if !session.musicOn}<path d="M3 3l18 18" />{/if}
-			</svg>
-		</button>
-		<button
-			type="button"
-			aria-pressed={session.soundOn}
-			aria-label="Sound"
-			title="Sound"
-			onclick={(event) => press(event, () => session.toggleSound())}
+			{#snippet children(about)}
+				<button
+					type="button"
+					aria-pressed={session.musicOn}
+					aria-label="Music"
+					aria-describedby={about}
+					onclick={(event) => press(event, () => session.toggleMusic())}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M9 18V6l11-2v12" />
+						<circle cx="6.5" cy="18" r="2.5" />
+						<circle cx="17.5" cy="16" r="2.5" />
+						{#if !session.musicOn}<path d="M3 3l18 18" />{/if}
+					</svg>
+				</button>
+			{/snippet}
+		</Tip>
+		<Tip
+			text={session.soundOn
+				? 'Sounds are on. Press to turn them off.'
+				: 'Sounds are off. Press to turn them on.'}
+			side="under-right"
 		>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path
-					d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"
-				/>
-				{#if !session.soundOn}<path d="M3 3l18 18" />{/if}
-			</svg>
-		</button>
+			{#snippet children(about)}
+				<button
+					type="button"
+					aria-pressed={session.soundOn}
+					aria-label="Sound"
+					aria-describedby={about}
+					onclick={(event) => press(event, () => session.toggleSound())}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path
+							d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.2a8.2 8.2 0 0 1 0 11.6"
+						/>
+						{#if !session.soundOn}<path d="M3 3l18 18" />{/if}
+					</svg>
+				</button>
+			{/snippet}
+		</Tip>
 	</div>
 </header>
 
 <style>
 	header {
+		/* What's said about a button hangs over the stage. */
+		position: relative;
+		z-index: 2;
 		display: flex;
 		align-items: center;
 		gap: 1.25rem;
@@ -123,7 +149,6 @@
 		margin-block: -0.6rem;
 		display: grid;
 		place-items: center;
-		border-radius: 50%;
 	}
 	button:hover {
 		color: var(--cream);

@@ -44,6 +44,8 @@ Around it:
 - `src/lib/told.ts`: what players are told when something goes wrong, and whether the page is older than the game
 - `src/lib/components/`: the screens
 - `src/routes/+page.svelte`: the page, and the keyboard
+- `src/lib/wiki.ts`, `src/routes/wiki/`: what the wiki says, with its numbers taken from the rules, and its page
+- `src/lib/names.ts`: what a player's name may be
 
 ## Looking after the board
 
@@ -60,6 +62,8 @@ npx wrangler d1 execute DATABASE --remote --command "UPDATE results SET state = 
 ```
 
 Set it to `hidden` to turn it down, or set a player's `hidden` to 1 to take them off every board.
+
+The boards show only runs by rules that pay alike, counted from `COMPARES_SINCE` in `rules.ts`. Earlier runs stay in the database.
 
 ## License
 

@@ -1,6 +1,7 @@
 // The charms' pictures: small shadow puppets, each moving a little. Drawn around their own middle,
 // about 100 across. The cards, the stage and the ending all use these.
-import { pen, granary, sack, INK, type Drawing } from './puppets.ts';
+import type { Kind } from './nights.ts';
+import { pen, granary, puppet, sack, INK, type Drawing } from './puppets.ts';
 import type { Charm } from './rules.ts';
 
 const { sin, cos, abs, PI } = Math;
@@ -182,8 +183,8 @@ export function emblem(
 	context.restore();
 }
 
-/** The same picture on a small lit cloth of its own, filling a page's canvas. */
-export function poster(canvas: HTMLCanvasElement, charm: Charm, time: number) {
+/** A small lit cloth filling a page's canvas, ready to be drawn on. */
+function litCloth(canvas: HTMLCanvasElement) {
 	const density = Math.min(2, devicePixelRatio || 1);
 	const [width, height] = [
 		Math.round(canvas.clientWidth * density),
@@ -208,11 +209,44 @@ export function poster(canvas: HTMLCanvasElement, charm: Charm, time: number) {
 	lamp.addColorStop(1, '#dd8547');
 	context.fillStyle = lamp;
 	context.fillRect(0, 0, width, height);
-	emblem(context, charm, {
-		x: width / 2,
-		y: height * 0.52,
-		scale: Math.min(width, height) / 134,
-		light: '#fbdc9c',
-		time
-	});
+	return { context, width, height, unit: Math.min(width, height) / 134 };
 }
+const LIGHT = '#fbdc9c';
+
+/** The same picture on a small lit cloth of its own. */
+export function poster(canvas: HTMLCanvasElement, charm: Charm, time: number) {
+	const cloth = litCloth(canvas);
+	if (!cloth) return;
+	const { context, width, height, unit } = cloth;
+	emblem(context, charm, { x: width / 2, y: height * 0.52, scale: unit, light: LIGHT, time });
+}
+
+/** A guest on a cloth like it. The swarm is several crows. */
+export function portrait(canvas: HTMLCanvasElement, guest: Kind | 'swarm', time: number) {
+	const cloth = litCloth(canvas);
+	if (!cloth) return;
+	const { context, width, height, unit } = cloth;
+	const draw = (kind: Kind, x: number, y: number, scale: number, step = 0) =>
+		puppet(context, kind, {
+			x: width / 2 + x * unit,
+			y: height / 2 + y * unit,
+			scale: scale * unit,
+			light: LIGHT,
+			sway: time * 3 + step
+		});
+	if (guest !== 'swarm') return draw(guest, ...FITS[guest]);
+	for (const [step, [x, y]] of [
+		[30, -26],
+		[-26, -8],
+		[36, 20],
+		[-14, 38]
+	].entries())
+		draw('crow', x, y, 0.26, step * 1.7);
+}
+/** Where each puppet sits on its cloth, and how large. */
+const FITS: Record<Kind, [x: number, y: number, scale: number]> = {
+	crow: [0, 12, 0.6],
+	monkey: [0, 4, 0.47],
+	boar: [0, 2, 0.4],
+	rhino: [6, 2, 0.32]
+};

@@ -5,7 +5,7 @@
 	const step = $derived(session.lessonStep);
 </script>
 
-<div class="lesson" role="status">
+<div class="cut lesson" role="status">
 	<span>
 		{#if session.lessonMissed}
 			That works, but it ends the chain. Look for the word that starts with <b>{'RDKE'[step]}</b>.
@@ -34,6 +34,7 @@
 
 <style>
 	.lesson {
+		--face: #fbdc9c;
 		position: absolute;
 		inset: auto 1rem 8.5rem;
 		margin-inline: auto;
@@ -43,8 +44,6 @@
 		align-items: center;
 		gap: 1.25rem;
 		padding: 0.9rem 1.5rem;
-		border-radius: 1.4rem;
-		background: #fbdc9c;
 		color: var(--ink);
 		font-size: 1.125rem;
 		font-weight: 600;
