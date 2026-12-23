@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { board } from '#lib/board.svelte.js';
+	import { LEAST, LETTERS, MOST, RULE } from '#lib/names.js';
 	import { session } from '#lib/session.svelte.js';
 	import Panel from './Panel.svelte';
 
@@ -36,13 +37,16 @@
 			id="name"
 			bind:value={name}
 			required
-			minlength="3"
-			maxlength="16"
+			minlength={LEAST}
+			maxlength={MOST}
+			pattern={LETTERS}
+			title={RULE}
 			autocomplete="nickname"
-			autocapitalize="words"
+			autocapitalize="off"
 			spellcheck="false"
-			aria-describedby="passkey problem"
+			aria-describedby="rule passkey problem"
 		/>
+		<p class="how" id="rule">{RULE}</p>
 		<button type="submit" class="plaque" disabled={board.busy}>
 			{known ? 'Save' : 'Save with a passkey'}
 		</button>
@@ -87,7 +91,6 @@
 		caret-color: var(--ink);
 		background: var(--cream);
 		border: 2px solid var(--ink);
-		border-radius: 1rem;
 	}
 	#problem:empty {
 		display: none;

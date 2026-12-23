@@ -215,7 +215,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 		}
 	});
 	await passBotCheck(page);
-	const name = `Crow ${Date.now().toString(36)}`;
+	const name = `Crow${Date.now().toString(36)}`;
 	const night = nightAt(Date.now());
 	const [poor, good] = [35, 80].map((speed) =>
 		play(makeNight(39, taleOf(night)), { speed, habit: 'chainer', seed: 3, loose: 0.7 })
@@ -308,13 +308,13 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 		baseURL,
 		extraHTTPHeaders: { Origin: baseURL! }
 	});
-	const same = name.toUpperCase().replace(' ', '.');
+	const same = name.toUpperCase().replace('O', '0');
 	const token = 'XXXX.DUMMY.TOKEN.XXXX';
 	const taken = await stranger.post('/harvest-watch/api/join', { data: { name: same, token } });
 	expect(taken.status()).toBe(409);
 	// Nor does a script get a name without the bot check.
 	const unproven = await stranger.post('/harvest-watch/api/join', {
-		data: { name: 'Some Script' }
+		data: { name: 'SomeScript' }
 	});
 	expect(unproven.status()).toBe(403);
 	const { ticket } = await handOut(minutesAgo(20));
