@@ -47,6 +47,17 @@ Around it:
 - `src/lib/wiki.ts`, `src/routes/wiki/`: what the wiki says, with its numbers taken from the rules, and its page
 - `src/lib/names.ts`: what a player's name may be
 
+## Going live
+
+Cloudflare's Workers Builds deploys `main` itself, so merging a pull request publishes it. In the Worker's build settings:
+
+- **Build command:** `pnpm test && pnpm build`
+- **Deploy command:** `pnpm release`, which brings the live database up to date and then deploys
+- **Builds for other branches:** off, because there's only one database
+- **API token:** one that may also edit D1. The token Cloudflare makes by itself may not, and the release would stop at the database.
+
+If something goes wrong, fix it with another pull request. A version from before endless would mix up the boards.
+
 ## Looking after the board
 
 There's no page for this yet, only the database. Runs that were too fast or too even wait to be looked at, once a player has put their name on them. Runs nobody claims are deleted after a day.

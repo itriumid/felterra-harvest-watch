@@ -20,7 +20,8 @@
 		"format": "prettier --write .",
 		"test": "vitest --run",
 		"test:browser": "playwright test",
-		"balance": "node tools/balance.ts"
+		"balance": "node tools/balance.ts",
+		"release": "wrangler d1 migrations apply DATABASE --remote && wrangler deploy"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.0",
