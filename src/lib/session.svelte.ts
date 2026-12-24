@@ -18,7 +18,8 @@ import {
 	wordsAMinute
 } from './game/rules.ts';
 import type { Charm, Entry, Pace, Run } from './game/rules.ts';
-import { makeNight, nightAt, taleOf, type Night } from './game/nights.ts';
+import { makeNight, nightAt, taleOf, type Finale, type Kind, type Night } from './game/nights.ts';
+import type { Shown } from './game/picture.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
 import * as online from './online.ts';
@@ -57,7 +58,11 @@ interface Unfinished {
 	score: number;
 }
 export interface Ending extends Result {
+	tale: string;
+	/** Who came last, or would have. */
+	guest: Finale;
 	closing: string;
+	crowd: Kind[];
 	listeners: number;
 	sacks: number;
 	scenes: number;
@@ -457,7 +462,10 @@ class Session {
 		if (kept) write('runs', [...(read<Result[]>('runs') ?? []), result].slice(-50));
 		this.ending = {
 			...result,
+			tale: run.night.tale.title,
+			guest: run.night.tale.guest,
 			closing: run.night.tale.closing,
+			crowd: run.listeners,
 			listeners: run.listeners.length,
 			sacks: run.sacks,
 			scenes: run.scene + 1,
@@ -503,18 +511,32 @@ class Session {
 		else this.#show('ending');
 	}
 
-	/** The result as text, to paste somewhere. */
-	summary() {
+	/** The run that ended, for the picture people share. */
+	shown(): Shown | null {
 		const { ending } = this;
-		if (!ending) return '';
-		return [
-			`Harvest Watch, night ${ending.night}`,
-			`${ending.dawn ? 'Dawn' : 'Empty granary'}, chain of ${ending.longest}, ${ending.listeners} listeners`,
-			...(ending.charms.length
-				? [`With ${ending.charms.map((id) => CHARMS[id].name).join(', ')}`]
-				: []),
-			ending.score.toLocaleString('en-US')
-		].join('\n');
+		if (!ending) return null;
+		const { score, dawn, charms, tale, guest, crowd } = ending;
+		const { standing, player } = board;
+		// The board has everyone's best. After a lesser run, that place isn't this score's.
+		const placed = standing.is === 'shown' && standing.best === score;
+		return {
+			score,
+			dawn,
+			charms,
+			guest,
+			crowd,
+			told: ending.endless
+				? `Endless, ${ending.scenes} ${ending.scenes === 1 ? 'scene' : 'scenes'}`
+				: `Night ${ending.night}, ${tale}`,
+			who: placed
+				? `${standing.name}, number ${standing.place.toLocaleString('en-US')} tonight`
+				: (player ?? ''),
+			facts: [
+				`Chain of ${ending.longest}`,
+				`${ending.listeners} ${ending.listeners === 1 ? 'listener' : 'listeners'}`,
+				`${ending.words} words a minute`
+			]
+		};
 	}
 
 	toggleSound(on = !this.soundOn) {

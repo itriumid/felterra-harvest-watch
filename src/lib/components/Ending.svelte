@@ -2,21 +2,28 @@
 	import { focused } from '#lib/focus.js';
 	import { CHARMS } from '#lib/game/rules.js';
 	import { session, type Ending } from '#lib/session.svelte.js';
+	import { copy, hand, hands } from '#lib/share.js';
 	import Panel from './Panel.svelte';
 	import Picture from './Picture.svelte';
 	import Standing from './Standing.svelte';
 
 	const { ending }: { ending: Ending } = $props();
-	let copied = $state('Copy result');
+	const phone = hands();
+	let shared = $state(phone ? 'Share picture' : 'Copy picture');
+	let busy = false;
 
 	const count = (value: number) => value.toLocaleString('en-US');
-	async function copy() {
+	async function share() {
+		const shown = session.shown();
+		if (!shown || busy) return;
+		busy = true;
 		try {
-			await navigator.clipboard.writeText(session.summary());
-			copied = 'Copied';
+			if (!phone) shared = (await copy(shown)) === 'copied' ? 'Copied' : 'Saved';
+			else if (await hand(shown)) shared = 'Shared';
 		} catch {
-			copied = "Couldn't copy";
+			shared = phone ? "Couldn't share" : "Couldn't copy";
 		}
+		busy = false;
 	}
 </script>
 
@@ -68,7 +75,7 @@
 		>
 			Tell it again
 		</button>
-		<button type="button" class="plaque quiet" onclick={copy}>{copied}</button>
+		<button type="button" class="plaque quiet" onclick={share}>{shared}</button>
 		<button type="button" class="plaque quiet" onclick={() => session.menu()}>Menu</button>
 	</div>
 </Panel>

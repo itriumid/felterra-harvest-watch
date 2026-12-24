@@ -138,6 +138,8 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **The last guest is always the `rhino` to the rules.** A tale's `guest` only says who plays the part. A new one
   needs a puppet, a back, a portrait and a wiki entry that names whose tale it is. No sacred or living religious
   figures, no wayang characters, no one's property, and no story whose people haven't shared it.
+- **The picture people share is drawn, never photographed** (`src/lib/game/picture.ts`), on the stage's own cloth
+  (`scenery.ts`). Stories cover the first and last 250 pixels of the tall one, so nothing to be read goes there.
 - **An upgrade shows its work on the stage,** behind the words and never over them, and `src/lib/kit.ts` says what
   it's doing. A new one needs both.
 - **One lamp lights every screen** (`src/lib/lamp.ts`, `src/app.css`, `light` in `stage.ts`): it goes down on this one

@@ -28,6 +28,8 @@ Endless has no dawn. The swarm comes after every fifth scene, and the last guest
 
 A run that was closed by accident can be continued from the menu, from the very moment it was left.
 
+A finished run can be shared as a picture of the stage: the score, the tale, its last guest, the upgrades and everyone who listened. It names the player if they're signed in, and their place if this is the score that earned it.
+
 Tales are short and written by hand: a title, an opening line, a finale and a closing line. The words of the night suit its tale. They don't form a readable story, and we don't pretend they do.
 
 ## The look

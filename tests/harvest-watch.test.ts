@@ -487,6 +487,41 @@ test('a run that played itself is not kept, except while developing', async ({ p
 	expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
+test('the picture of a run can be shared, or copied', async ({ page, isMobile }) => {
+	// What the page hands over is looked at here, as a browser under test has nobody to hand it to.
+	await page.addInitScript(() => {
+		const look = async (blob: Blob, name = '') => {
+			const { width, height } = await createImageBitmap(blob);
+			Object.assign(globalThis, { handed: [blob.type, width, height, name] });
+		};
+		navigator.canShare = () => true;
+		navigator.share = async ({ files } = {}) => look(files![0], files![0].name);
+		navigator.clipboard.write = async ([item]) => look(await item.getType('image/png'));
+	});
+	const handed = () => page.evaluate(() => (globalThis as { handed?: unknown }).handed);
+	await open(page, '?seed=1&night=1&auto=60&from=99999');
+	const score = (await page.locator('.total').innerText()).replace(',', '');
+	await press(page, isMobile ? 'Share picture' : 'Copy picture', isMobile);
+	await expect(page.getByRole('button', { name: isMobile ? 'Shared' : 'Copied' })).toBeVisible();
+	expect(await handed()).toEqual(
+		isMobile
+			? ['image/png', 1080, 1920, `harvest-watch-${score}.png`]
+			: ['image/png', 1200, 1200, '']
+	);
+});
+
+test('a browser that copies no pictures saves it instead', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Phones have a menu for it');
+	await page.addInitScript(() => {
+		navigator.clipboard.write = () => Promise.reject(new Error('Not here'));
+	});
+	await open(page, '?seed=1&night=1&auto=60&from=99999');
+	const saved = page.waitForEvent('download');
+	await press(page, 'Copy picture', isMobile);
+	expect((await saved).suggestedFilename()).toMatch(/^harvest-watch-\d+\.png$/);
+	await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+});
+
 test('an endless run is counted in scenes, and starts another endless one', async ({
 	page,
 	isMobile

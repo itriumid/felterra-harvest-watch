@@ -25,7 +25,7 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 - `words.ts`: the words
 - `nights.ts`: the tales, and how one telling is made from a number
 - `rules.ts`: the whole game without a screen; a recorded run plays back to the same score, which is how a server will check it
-- `stage.ts`, `puppets.ts`, `charms.ts`: the drawing
+- `stage.ts`, `scenery.ts`, `puppets.ts`, `charms.ts`: the drawing, and `picture.ts` for the one people share
 - `sound.ts`: the sounds, made in the browser
 - `music.ts`: placeholder music, kept apart so a musician's work can replace it whole
 - `typists.ts`: the stand-in players
@@ -41,6 +41,7 @@ Around it:
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
 - `src/lib/kit.ts`: what each upgrade is doing right now, in words
 - `src/lib/lamp.ts`: how one screen goes dark as the next lights up
+- `src/lib/share.ts`: sending the picture of a run to friends
 - `src/lib/online.ts`: asking the server for runs, and having them checked
 - `src/lib/board.svelte.ts`, `turnstile.ts`: the board, signing in and the bot check, as the page sees them
 - `src/lib/told.ts`: what players are told when something goes wrong, and whether the page is older than the game
