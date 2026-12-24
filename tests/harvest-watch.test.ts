@@ -331,6 +331,15 @@ test('the lamp moves from screen to screen, and nobody waits for it', async ({
 			for (const key of word) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 		};
 		const frame = () => new Promise(requestAnimationFrame);
+		// A slow computer could be done going dark before anyone looks, so that waits.
+		const { animate } = Element.prototype;
+		const waiting: Animation[] = [];
+		Element.prototype.animate = function (...how) {
+			const one = animate.apply(this, how);
+			one.pause();
+			waiting.push(one);
+			return one;
+		};
 		type('board');
 		await frame();
 		const first = shown();
@@ -338,7 +347,10 @@ test('the lamp moves from screen to screen, and nobody waits for it', async ({
 		await frame();
 		type('board');
 		await frame();
-		return [!!first.querySelector('.cloth'), first.isConnected, first === shown()];
+		const found = [!!first.querySelector('.cloth'), first.isConnected, first === shown()];
+		Element.prototype.animate = animate;
+		for (const one of waiting) one.play();
+		return found;
 	});
 	expect(same, 'the first board is still going dark, beside a new one').toEqual([
 		true,
