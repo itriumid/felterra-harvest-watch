@@ -117,12 +117,14 @@ Workers Builds deploys `main`, so **anything merged ships.**
   checked. `?seed`, `?night` and `?auto` never ask for one.
 - **Balance is measured.** After changing words, speeds, pay or upgrades, run `pnpm balance` and
   `pnpm balance charms`, and give the numbers before and after.
+- **A run that was left can go on.** The browser keeps its letters (`keep` in the session) and `rebuild` plays them
+  again up to that moment. Whatever a run needs has to come out of its letters, or it's missing afterwards.
 - **The run isn't reactive.** It changes 60 times a second, so `src/lib/session.svelte.ts` keeps it
   as a plain object and copies out what the page shows.
 - **The loop asks for its next frame first,** and the stage ignores sizes under 2 pixels. Both keep
   a resize to nothing from ending the game.
 - **Saved keys stay as they are** (`src/lib/store.ts`): `best:<night>:<pace>`, `runs`, `learned`,
-  `sound` and `music`, each after `harvest-watch:`, because other games will share the address.
+  `sound`, `music` and `unfinished`, each after `harvest-watch:`, because other games will share the address.
   Renaming one loses people's scores.
 - **The game has its own colors,** in `src/app.css`, not Itrium's pink. Gold marks the chain and
   whatever is chosen; menu entries and cards fill with gold instead of showing an outline.
@@ -133,6 +135,16 @@ Workers Builds deploys `main`, so **anything merged ships.**
   their buttons come up where the letters were.
 - **The wiki takes its numbers from the rules** (`src/lib/wiki.ts`). Explain a new guest, charm or
   key there.
+- **The last guest is always the `rhino` to the rules.** A tale's `guest` only says who plays the part. A new one
+  needs a puppet, a back, a portrait and a wiki entry that names whose tale it is. No sacred or living religious
+  figures, no wayang characters, no one's property, and no story whose people haven't shared it.
+- **The picture people share is drawn, never photographed** (`src/lib/game/picture.ts`), on the stage's own cloth
+  (`scenery.ts`). Stories cover the first and last 250 pixels of the tall one, so nothing to be read goes there.
+- **An upgrade shows its work on the stage,** behind the words and never over them, and `src/lib/kit.ts` says what
+  it's doing. A new one needs both.
+- **One lamp lights every screen** (`src/lib/lamp.ts`, `src/app.css`, `light` in `stage.ts`): it goes down on this one
+  and comes up on the next. Nothing waits for it, typing least of all. A screen on its way out is `inert`, and each
+  one is new whenever it comes back (`turn` in the session).
 - **What a control means goes in a `Tip`,** which is also its description for screen readers.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.

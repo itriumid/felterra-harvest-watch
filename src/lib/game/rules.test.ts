@@ -17,6 +17,8 @@ import {
 	SACK_WORTH,
 	CHARMS,
 	CHARM_AFTER,
+	ECHO_RESTS,
+	rebuild,
 	MOST,
 	RULES,
 	type Charm,
@@ -49,7 +51,7 @@ test('the same letters score what they always did, or RULES has gone up', () => 
 	);
 	assert.deepEqual(
 		{ rules: RULES, scores },
-		{ rules: 4, scores: [32385, 40645, 70660, 58500, 33830, 34620] }
+		{ rules: 5, scores: [29995, 43143, 60613, 30240, 34015, 34390] }
 	);
 });
 
@@ -304,6 +306,16 @@ test('each charm does what it says', () => {
 	assert.equal(run.guests.length, 0);
 	assert.equal(run.listeners.length, 2);
 
+	run = withWords('reed', 'robin', 'rice', 'rope');
+	run.charms = ['echo'];
+	say(run, 'reed');
+	say(run, 'rice');
+	assert.equal(run.guests.length, 1, 'it rests after an echo');
+	for (let ticks = 0; ticks < ECHO_RESTS; ticks++) step(run);
+	run.guests = withWords('duck', 'dune').guests;
+	say(run, 'duck');
+	assert.equal(run.guests.length, 0, 'and answers again after that');
+
 	run = withWords('reed', 'duck', 'owl', 'tin');
 	run.charms = ['knot'];
 	run.knot = true;
@@ -315,7 +327,7 @@ test('each charm does what it says', () => {
 	run = withWords('reed', 'duck', 'kite', 'eel', 'lamb');
 	run.charms = ['greedy'];
 	for (const word of ['reed', 'duck', 'kite', 'eel', 'lamb']) say(run, word);
-	assert.equal(run.score, 40 + 80 + 120 + 3 * 4 * 2 * 10 + 4 * 5 * 2 * 10);
+	assert.equal(run.score, 40 + 80 + 120 + 3 * 4 * 1.5 * 10 + 4 * 5 * 1.5 * 10);
 
 	run = withWords('reed', 'duck', 'owl');
 	run.charms = ['gong'];
@@ -358,6 +370,21 @@ test('each charm does what it says', () => {
 	run.chain = ['er'];
 	say(run, 'owl');
 	assert.equal(run.links, 3);
+
+	// The words of the links that are left stay on the thread, and no others.
+	for (const [length, kept] of [
+		[9, 3],
+		[4, 1],
+		[2, 0]
+	]) {
+		run = withWords('owl');
+		run.charms = ['kite'];
+		const chain = Array.from({ length }, (_, index) => `${index}er`);
+		Object.assign(run, { links: length, chain });
+		say(run, 'owl');
+		assert.deepEqual(run.chain, [...chain.slice(0, kept), 'owl']);
+		assert.equal(run.links, kept + 1);
+	}
 });
 
 test('charms are offered three at a time, and none is offered twice in a night', () => {
@@ -394,6 +421,32 @@ test("a recorded run plays back to the same score, and a tampered one doesn't", 
 				run.log.filter((_, index) => index % 9)
 			);
 			assert.notEqual(cut?.score, run.score);
+		}
+});
+
+test('a run that was left goes on from the same moment', () => {
+	for (const endless of [false, true])
+		for (const share of [0.1, 0.4, 0.75]) {
+			const night = makeNight(7);
+			const whole = play(night, { speed: 50, habit: 'chainer', seed: 7, endless });
+			const until = Math.floor(whole.tick * share);
+			const run = rebuild(
+				night,
+				'keyboard',
+				whole.log.filter(([tick]) => tick <= until),
+				{ endless, until }
+			);
+			assert.ok(run);
+			assert.equal(run.tick, until);
+			for (const [tick, what, charm] of whole.log.filter(([tick]) => tick > until)) {
+				while (run.tick < tick) step(run);
+				if (what === 'charm') choose(run, charm!);
+				else if (what === '-') letGo(run);
+				else type(run, what);
+			}
+			while (run.phase === 'playing') step(run);
+			assert.equal(run.score, whole.score);
+			assert.deepEqual(run.log, whole.log);
 		}
 });
 

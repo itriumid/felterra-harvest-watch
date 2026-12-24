@@ -83,10 +83,14 @@ async function hurry(page: Page) {
 	});
 }
 
+/** Waits for the last screen to go dark: until then its buttons are found too, though they can't be used. */
+const gone = (page: Page, left = 1) => expect(page.locator('section.panel')).toHaveCount(left);
+
 /** Plays a run in which nobody types, so the granary is soon empty. */
 async function lose(page: Page) {
 	await page.clock.runFor(1100);
-	await expect(page.getByText('Night')).toBeVisible();
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
+	await gone(page, 0);
 	await expect(async () => {
 		await page.clock.runFor(8000);
 		await expect(page.getByText('The granary is empty')).toBeVisible({ timeout: 50 });
@@ -116,6 +120,31 @@ for (const [name, answers] of [
 			page.getByText(answers ? 'Put it on the board' : "This one wasn't checked")
 		).toBeVisible();
 	});
+
+test("a run that was left is nobody else's to put on the board", async ({ page }) => {
+	await hurry(page);
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: await handOut(minutesAgo(20)) })
+	);
+	// It was handed out to someone who has signed out since.
+	const { night, seed, rules, ticket } = await handOut(minutesAgo(20));
+	const left = {
+		...{ id: 7, tab: 7, rules, night, seed, pace: 'keyboard', endless: false, tick: 0 },
+		...{ log: [], scene: 0, score: 0, ranked: { night, seed, rules, ticket, player: 'Tompel' } }
+	};
+	await page.goto('/harvest-watch');
+	await page.evaluate(
+		(run) => (localStorage['harvest-watch:unfinished'] = JSON.stringify(run)),
+		left
+	);
+	await page.reload();
+	await page.getByRole('button', { name: 'continue' }).click();
+	await page.clock.runFor(1100);
+	await page.getByRole('button', { name: 'Carry on' }).click();
+	await lose(page);
+	await expect(page.getByRole('button', { name: 'Put it on the board' })).toBeVisible();
+	expect(await page.evaluate(() => localStorage['harvest-watch:unfinished'])).toBe('null');
+});
 
 test('a page older than the game says so, and renews itself at the menu', async ({
 	page,
@@ -233,7 +262,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 			postData: JSON.stringify({ ...route.request().postDataJSON(), log: runs.shift()!.log })
 		})
 	);
-	const row = page.locator('tr.you');
+	const row = page.locator('section.panel:not([inert]) tr.you');
 
 	await hurry(page);
 	await page.goto('/harvest-watch');
@@ -245,6 +274,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await expect(row).toHaveCount(0);
 	await page.getByRole('button', { name: 'Back to your run' }).click();
 	await page.clock.runFor(3000);
+	await gone(page);
 	await page.getByRole('button', { name: 'Put it on the board' }).click();
 	await page.getByLabel('Your name on the board').fill('admin');
 	await page.getByRole('button', { name: 'Save with a passkey' }).click();
@@ -261,6 +291,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	for (const shown of [good, good]) {
 		await page.getByRole('button', { name: 'Back to your run' }).click();
 		await page.clock.runFor(3000);
+		await gone(page);
 		await page.getByRole('button', { name: 'Tell it again' }).click();
 		await lose(page);
 		await page.clock.runFor(200);
@@ -277,6 +308,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await expect(row).toContainText(name);
 
 	// Tonight is part of all time.
+	await gone(page);
 	await page.getByText('All time', { exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'The best tellers of all time' })).toBeVisible();
 	await expect(row).toContainText(good.score.toLocaleString('en-US'));

@@ -1,7 +1,6 @@
 // The charms' pictures: small shadow puppets, each moving a little. Drawn around their own middle,
 // about 100 across. The cards, the stage and the ending all use these.
-import type { Kind } from './nights.ts';
-import { pen, granary, puppet, sack, INK, type Drawing } from './puppets.ts';
+import { pen, granary, puppet, sack, INK, type Drawing, type Figure } from './puppets.ts';
 import type { Charm } from './rules.ts';
 
 const { sin, cos, abs, PI } = Math;
@@ -222,11 +221,11 @@ export function poster(canvas: HTMLCanvasElement, charm: Charm, time: number) {
 }
 
 /** A guest on a cloth like it. The swarm is several crows. */
-export function portrait(canvas: HTMLCanvasElement, guest: Kind | 'swarm', time: number) {
+export function portrait(canvas: HTMLCanvasElement, guest: Figure | 'swarm', time: number) {
 	const cloth = litCloth(canvas);
 	if (!cloth) return;
 	const { context, width, height, unit } = cloth;
-	const draw = (kind: Kind, x: number, y: number, scale: number, step = 0) =>
+	const draw = (kind: Figure, x: number, y: number, scale: number, step = 0) =>
 		puppet(context, kind, {
 			x: width / 2 + x * unit,
 			y: height / 2 + y * unit,
@@ -244,9 +243,13 @@ export function portrait(canvas: HTMLCanvasElement, guest: Kind | 'swarm', time:
 		draw('crow', x, y, 0.26, step * 1.7);
 }
 /** Where each puppet sits on its cloth, and how large. */
-const FITS: Record<Kind, [x: number, y: number, scale: number]> = {
+const FITS: Record<Figure, [x: number, y: number, scale: number]> = {
 	crow: [0, 12, 0.6],
 	monkey: [0, 4, 0.47],
 	boar: [0, 2, 0.4],
-	rhino: [6, 2, 0.32]
+	rhino: [6, 2, 0.32],
+	rabbit: [2, 10, 0.34],
+	kancil: [2, 4, 0.36],
+	anansi: [-3, 5, 0.33],
+	tanuki: [-4, 15, 0.34]
 };

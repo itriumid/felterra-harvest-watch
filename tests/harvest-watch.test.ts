@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { makeNight, TALES } from '../src/lib/game/nights.ts';
-import { newRun, step } from '../src/lib/game/rules.ts';
+import { newRun, RULES, step, type Pace } from '../src/lib/game/rules.ts';
 import { passBotCheck } from './bot-check.ts';
 import { test as base } from './page.ts';
 
@@ -153,6 +153,7 @@ test('what a menu word means comes up on hover, on focus and when held', async (
 	if (isMobile) {
 		await endless.dispatchEvent('pointerdown', { pointerType: 'touch' });
 		await expect(tip).toContainText('until the granary is empty');
+		await expect(tip).toBeInViewport({ ratio: 1 });
 		await endless.dispatchEvent('pointerup', { pointerType: 'touch' });
 		await endless.dispatchEvent('click');
 		await expect(heading(page), 'letting go chooses nothing').toBeVisible();
@@ -219,8 +220,9 @@ test('the wiki opens from the menu, and leads back', async ({ page, isMobile }) 
 	expect(wider).toBeLessThanOrEqual(0);
 	await page.getByRole('link', { name: 'Back to the game' }).click();
 	await expect(page).toHaveURL(/harvest-watch\/?$/);
+	// The address changes before the page does, and the wiki has a "Fair play" of its own.
+	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	await expect(heading(page)).toBeVisible();
-	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
 });
 
 test('the wiki meets level AA', async ({ page }) => {
@@ -252,7 +254,7 @@ test('menus and cards can be typed, and walked with the arrows', async ({ page, 
 	await page.keyboard.press('ArrowRight');
 	await page.keyboard.type(night.offers[1]);
 	await expect(panel(page)).toHaveCount(0);
-	await expect(page.getByText('Night')).toBeVisible();
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
 });
 
 test('a card can be tapped', async ({ page, isMobile }) => {
@@ -260,6 +262,247 @@ test('a card can be tapped', async ({ page, isMobile }) => {
 	const card = page.locator('.offer').nth(2);
 	await (isMobile ? card.tap() : card.click());
 	await expect(panel(page)).toHaveCount(0);
+});
+
+test('an upgrade says what it does, beside the granary and on the pause screen', async ({
+	page,
+	isMobile
+}) => {
+	const kit = '&kit=gong,lantern,knot,saga';
+	await open(page, `?seed=1&auto=40&from=99999&charm${kit}${isMobile ? '&touch' : ''}`);
+	const card = page.locator('.offer').first();
+	const taken = await card.locator('b').innerText();
+	await (isMobile ? card.tap() : card.click());
+	const mine = page.getByRole('group', { name: 'Your upgrades' });
+	await expect(mine.getByRole('button')).toHaveCount(5);
+	const tip = page.locator('[role="tooltip"]:visible');
+	// The first and the last stand nearest the edges.
+	for (const [name, says] of [
+		['Firefly Lantern', 'Always at work'],
+		[taken, taken]
+	]) {
+		const emblem = mine.getByRole('button', { name });
+		await (isMobile ? emblem.tap() : emblem.hover());
+		await expect(tip).toContainText(name);
+		await expect(tip).toContainText(says);
+		const { x, width } = (await tip.boundingBox())!;
+		expect(x).toBeGreaterThanOrEqual(0);
+		expect(x + width).toBeLessThanOrEqual(page.viewportSize()!.width);
+		// The next letter puts it away, so it never lies over the words for long.
+		if (isMobile) await page.getByRole('button', { name: 'q', exact: true }).tap();
+		else await page.keyboard.press('q');
+		await expect(tip).toHaveCount(0);
+		if (!isMobile) await page.mouse.move(2, 2);
+	}
+	await press(page, 'Pause and menu', isMobile);
+	const list = page.getByRole('list', { name: 'Your upgrades' });
+	await expect(list.getByRole('listitem')).toHaveCount(5);
+	await expect(list).toContainText('Forgives one broken chain in every scene.');
+	await expect(page.getByRole('button', { name: 'Carry on' })).toBeInViewport();
+	await press(page, 'Carry on', isMobile);
+	await expect(list).toHaveCount(0);
+});
+
+test('the lamp moves from screen to screen, and nobody waits for it', async ({
+	page,
+	isMobile
+}) => {
+	await page.route('**/api/board*', (route) =>
+		route.fulfill({ json: { night: 1, player: null, rows: [] } })
+	);
+	await open(page);
+	// The menu on its way out can't be pressed or read out, and the next screen is there at once.
+	await press(page, 'board', isMobile);
+	await expect(page.locator('.cloth')).toBeVisible();
+	await expect(page.locator('section.panel:not([inert])')).toHaveCount(1);
+	await expect(panel(page)).toHaveCount(1);
+	// Once lit, the cloth is a light one, and nothing on it is cut off.
+	await expect(page.locator('.lamplit')).toHaveCount(0);
+	const cloth = await page
+		.locator('.cloth')
+		.evaluate((one) => getComputedStyle(one, '::after').backgroundImage);
+	expect(cloth).toContain('rgb(253, 234, 189)');
+	await press(page, 'Back to the menu', isMobile);
+	await expect(heading(page)).toBeVisible();
+	if (isMobile) return;
+	// A screen that comes back before it's gone is a new one, and not the old one lit again.
+	const same = await page.evaluate(async () => {
+		const shown = () => document.querySelector<HTMLElement>('section.panel:not([inert])')!;
+		const type = (word: string) => {
+			for (const key of word) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+		};
+		const frame = () => new Promise(requestAnimationFrame);
+		// A slow computer could be done going dark before anyone looks, so that waits.
+		const { animate } = Element.prototype;
+		const waiting: Animation[] = [];
+		Element.prototype.animate = function (...how) {
+			const one = animate.apply(this, how);
+			one.pause();
+			waiting.push(one);
+			return one;
+		};
+		type('board');
+		await frame();
+		const first = shown();
+		first.querySelector<HTMLElement>('.row button')!.click();
+		await frame();
+		type('board');
+		await frame();
+		const found = [!!first.querySelector('.cloth'), first.isConnected, first === shown()];
+		Element.prototype.animate = animate;
+		for (const one of waiting) one.play();
+		return found;
+	});
+	expect(same, 'the first board is still going dark, beside a new one').toEqual([
+		true,
+		true,
+		false
+	]);
+	await page.getByRole('button', { name: 'Back to the menu' }).last().click();
+	await expect(panel(page)).toHaveCount(1);
+	// Letters typed while the menu goes dark belong to the run.
+	await page.keyboard.type(`play${firstWord[0]}`);
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('the lamp goes to the wiki and back with the browser too', async ({ page }) => {
+	await open(page);
+	await page.getByRole('link', { name: 'wiki' }).click();
+	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();
+	await page.goBack();
+	await expect(panel(page)).toHaveCount(1);
+	await page.goForward();
+	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(panel(page)).toHaveCount(1);
+});
+
+test('a run that was closed can be continued', async ({ page, isMobile }) => {
+	const score = page.locator('.count .number');
+	const left = () => page.evaluate(() => JSON.parse(localStorage['harvest-watch:unfinished']));
+	await open(page);
+	await press(page, 'play', isMobile);
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	await expect(panel(page)).toHaveCount(0);
+	// The first guest needs a moment to come in.
+	await expect(async () => {
+		await say(page, firstWord, isMobile);
+		await expect(score).not.toHaveText('0', { timeout: 100 });
+	}).toPass();
+	const before = await score.innerText();
+	await page.reload();
+	const again = page.getByRole('button', { name: 'continue' });
+	await expect(again).toBeVisible();
+	await (isMobile ? again.tap() : again.click());
+	await expect(page.getByRole('heading', { name: 'The lamp is waiting' })).toBeVisible();
+	await expect(score).toHaveText(before);
+	const { tick } = await left();
+	await press(page, 'Carry on', isMobile);
+	await expect(panel(page)).toHaveCount(0);
+	// Another one replaces it only once something has been typed.
+	await press(page, 'Pause and menu', isMobile);
+	await press(page, 'Leave for the menu', isMobile);
+	await expect(again).toBeVisible();
+	const { seed, tick: later } = await left();
+	expect(later).toBeGreaterThan(tick);
+	await page.goto('/harvest-watch/?seed=2&night=1');
+	await press(page, 'play', isMobile);
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	await page.reload();
+	await expect(again).toBeVisible();
+	expect((await left()).seed).toBe(seed);
+	// One played by other rules can't be.
+	await page.evaluate(() => {
+		const run = JSON.parse(localStorage['harvest-watch:unfinished']);
+		localStorage['harvest-watch:unfinished'] = JSON.stringify({ ...run, rules: 1 });
+	});
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
+	await expect(again).toHaveCount(0);
+});
+
+/** A run that was left on another night than the one the address asks for. */
+const leftOn = (night: number, pace: Pace) => ({
+	id: 7,
+	tab: 7,
+	rules: RULES,
+	night,
+	seed: 5,
+	pace,
+	endless: false,
+	tick: 0,
+	log: [[0, '-']],
+	ranked: null,
+	scene: 0,
+	score: 0
+});
+
+test('a run keeps its night, and belongs to the tab that went on with it last', async ({
+	page,
+	isMobile
+}) => {
+	await open(page);
+	const slot = (tab: Page) =>
+		tab.evaluate(() => JSON.parse(localStorage['harvest-watch:unfinished']));
+	await page.evaluate(
+		(run) => (localStorage['harvest-watch:unfinished'] = JSON.stringify(run)),
+		leftOn(3, isMobile ? 'touch' : 'keyboard')
+	);
+	await page.reload();
+	const paused = (tab: Page) => tab.getByRole('heading', { name: 'The lamp is waiting' });
+	await press(page, 'continue', isMobile);
+	await expect(paused(page)).toBeVisible();
+	await expect(page.getByText('Night 3', { exact: true })).toBeVisible();
+	// The menu is about tonight, and the run is still about its own night.
+	await press(page, 'Carry on', isMobile);
+	await expect(panel(page)).toHaveCount(0);
+	const { tick } = await slot(page);
+	await say(page, 'e', isMobile);
+	await press(page, 'Pause and menu', isMobile);
+	await press(page, 'Leave for the menu', isMobile);
+	await expect(page.getByRole('button', { name: 'continue' })).toBeVisible();
+	const kept = await slot(page);
+	expect(kept).toMatchObject({ id: 7, night: 3 });
+	expect(kept.tick).toBeGreaterThan(tick);
+
+	await press(page, 'continue', isMobile);
+	await expect(paused(page)).toBeVisible();
+	const other = await page.context().newPage();
+	await other.route('**/api/runs', (route) => route.fulfill({ status: 201, json: {} }));
+	await open(other);
+	await press(other, 'continue', isMobile);
+	await expect(paused(other)).toBeVisible();
+	const { tab } = await slot(other);
+	await expect(paused(page), 'the first tab lets go of it').toHaveCount(0);
+	await page.close({ runBeforeUnload: true });
+	expect((await slot(other)).tab).toBe(tab);
+	await expect(paused(other)).toBeVisible();
+});
+
+test('Backspace lets go of a word, with Control too', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Phones have a key of their own');
+	await open(page);
+	await page.keyboard.type('play');
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	const letters = () =>
+		page.evaluate(() => {
+			dispatchEvent(new Event('pagehide'));
+			const run = JSON.parse(localStorage['harvest-watch:unfinished'] ?? '{"log":[]}');
+			return run.log.map(([, what]: [number, string]) => what).join('');
+		});
+	// The first guest needs a moment to come in, and until then there's no word to let go of.
+	await expect(async () => {
+		await page.keyboard.press(firstWord[0]);
+		await page.keyboard.press('Backspace');
+		expect(await letters()).toMatch(/-$/);
+	}).toPass();
+	for (const keys of ['Control+Backspace', 'Alt+Backspace']) {
+		await page.keyboard.press(firstWord[0]);
+		expect(await letters()).not.toMatch(/-$/);
+		await page.keyboard.press(keys);
+		expect(await letters(), keys).toMatch(/-$/);
+	}
 });
 
 test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
@@ -300,6 +543,41 @@ test('a run that played itself is not kept, except while developing', async ({ p
 	await page.goto('https://play.test/harvest-watch/?seed=1&night=1&auto=60&from=99999');
 	await expect(page.getByText('Longest chain')).toBeVisible();
 	expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test('the picture of a run can be shared, or copied', async ({ page, isMobile }) => {
+	// What the page hands over is looked at here, as a browser under test has nobody to hand it to.
+	await page.addInitScript(() => {
+		const look = async (blob: Blob, name = '') => {
+			const { width, height } = await createImageBitmap(blob);
+			Object.assign(globalThis, { handed: [blob.type, width, height, name] });
+		};
+		navigator.canShare = () => true;
+		navigator.share = async ({ files } = {}) => look(files![0], files![0].name);
+		navigator.clipboard.write = async ([item]) => look(await item.getType('image/png'));
+	});
+	const handed = () => page.evaluate(() => (globalThis as { handed?: unknown }).handed);
+	await open(page, '?seed=1&night=1&auto=60&from=99999');
+	const score = (await page.locator('.total').innerText()).replace(',', '');
+	await press(page, isMobile ? 'Share picture' : 'Copy picture', isMobile);
+	await expect(page.getByRole('button', { name: isMobile ? 'Shared' : 'Copied' })).toBeVisible();
+	expect(await handed()).toEqual(
+		isMobile
+			? ['image/png', 1080, 1920, `harvest-watch-${score}.png`]
+			: ['image/png', 1200, 1200, '']
+	);
+});
+
+test('a browser that copies no pictures saves it instead', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Phones have a menu for it');
+	await page.addInitScript(() => {
+		navigator.clipboard.write = () => Promise.reject(new Error('Not here'));
+	});
+	await open(page, '?seed=1&night=1&auto=60&from=99999');
+	const saved = page.waitForEvent('download');
+	await press(page, 'Copy picture', isMobile);
+	expect((await saved).suggestedFilename()).toMatch(/^harvest-watch-\d+\.png$/);
+	await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
 });
 
 test('an endless run is counted in scenes, and starts another endless one', async ({
@@ -350,6 +628,33 @@ test('the stage survives having no size', async ({ page }) => {
 		.toBeGreaterThan(200);
 });
 
+test('the stage is never empty, and a chain leaves its size alone', async ({ page, isMobile }) => {
+	await page.clock.install();
+	await open(page, `?seed=1&auto=60${isMobile ? '&touch' : ''}`);
+	const stage = page.locator('canvas[data-stage]');
+	const chain = page.getByText(/^Chain of/);
+	const height = () => stage.evaluate((one: HTMLCanvasElement) => one.height);
+	await page.clock.runFor(1000);
+	await expect(chain).toHaveCount(0);
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
+	const before = await height();
+	await expect(async () => {
+		await page.clock.runFor(500);
+		await expect(chain).toBeVisible({ timeout: 50 });
+	}).toPass({ timeout: 15_000 });
+	expect(await height()).toBe(before);
+	// With the clock stopped, no frame comes to paint it again.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	const { width, height: tall } = page.viewportSize()!;
+	await page.setViewportSize({ width, height: tall - 40 });
+	await expect.poll(height).not.toBe(before);
+	const alpha = await stage.evaluate(
+		(one: HTMLCanvasElement) =>
+			one.getContext('2d')!.getImageData(one.width / 2, one.height / 3, 1, 1).data[3]
+	);
+	expect(alpha).toBe(255);
+});
+
 test('nothing spills out of the page at any size', async ({ page }) => {
 	await open(page);
 	for (const [width, height] of [
@@ -386,6 +691,8 @@ for (const [name, query] of [
 	['join', ''],
 	['rename', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
+	['paused', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
+	['upgrades', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
 	['ending', '?seed=1&auto=60&from=99999'],
 	['lost ending', '?seed=1&auto=9&from=99999'],
 	['endless ending', '?seed=1&auto=30&from=99999&endless']
@@ -408,6 +715,12 @@ for (const [name, query] of [
 		if (['board', 'join', 'rename'].includes(name)) {
 			await page.getByRole('button', { name: 'board' }).click();
 			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
+		}
+		if (['paused', 'upgrades'].includes(name)) {
+			await page.locator('.offer').first().click();
+			await expect(panel(page)).toHaveCount(0);
+			if (name === 'paused') await page.keyboard.press('Escape');
+			else await page.locator('.kit button').first().hover();
 		}
 		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
 		if (name === 'rename') await page.getByRole('button', { name: 'Change name' }).click();

@@ -222,6 +222,22 @@
 		top: 1.5rem;
 		padding: 1.9rem 2rem 2.1rem;
 	}
+	/* What's opened lights up: its picture from the middle, then its words. */
+	.large {
+		animation: open 0.22s cubic-bezier(0.3, 0.7, 0.4, 1);
+	}
+	.large ~ * {
+		animation: fade-in 0.16s 0.06s backwards;
+	}
+	@keyframes open {
+		from {
+			clip-path: circle(8% at 50% 45%);
+			filter: brightness(1.15);
+		}
+		to {
+			clip-path: circle(75% at 50% 45%);
+		}
+	}
 	article[hidden] {
 		display: none;
 	}
@@ -304,6 +320,9 @@
 	@media (prefers-reduced-motion: reduce) {
 		.wiki {
 			scroll-behavior: auto;
+		}
+		.large {
+			animation: none;
 		}
 	}
 </style>

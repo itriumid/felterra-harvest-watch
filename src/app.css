@@ -14,6 +14,58 @@
 	   matter are carved too. */
 	--carved: 'Skranji', serif;
 }
+/* The lamp coming up on a cloth: its light spreads from above the middle until it covers everything. */
+@property --spread {
+	syntax: '<percentage>';
+	inherits: false;
+	initial-value: 190%;
+}
+.lamplit,
+::view-transition-old(root),
+::view-transition-new(root) {
+	mask-image: radial-gradient(
+		circle at 50% 22%,
+		#000 calc(var(--spread) * 0.55),
+		#0000 var(--spread)
+	);
+}
+@keyframes lamp-up {
+	from {
+		--spread: 0%;
+		filter: brightness(1.15);
+	}
+}
+@keyframes lamp-down {
+	to {
+		--spread: 25%;
+		filter: brightness(0.3);
+	}
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+::view-transition {
+	background: var(--night);
+	pointer-events: none;
+}
+::view-transition-old(root) {
+	animation: lamp-down 0.18s ease-in both;
+	mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+	animation: lamp-up 0.24s 0.18s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+	mix-blend-mode: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-old(root) {
+		animation: none;
+	}
+	::view-transition-new(root) {
+		animation: fade-in 0.15s both;
+	}
+}
 * {
 	box-sizing: border-box;
 	margin: 0;
@@ -53,6 +105,10 @@ button {
 mark {
 	background: none;
 	color: var(--gold);
+}
+/* On its way out a menu lets go of what was chosen, and its letters are plain again. */
+[inert] mark {
+	color: inherit;
 }
 h2 {
 	font: 400 clamp(1.6rem, 3.6vw, 2.2rem) / 1.15 var(--carved);

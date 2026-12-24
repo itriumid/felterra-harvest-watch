@@ -85,6 +85,17 @@ class Board {
 	/** Goes up whenever someone signs in or out, so an answer from before can be told apart. */
 	#who = 0;
 
+	/** Asks who is signed in now, for a run that was handed out some time ago. */
+	meet() {
+		if (this.#who) return;
+		const who = this.#who;
+		this.#met = this.#fetch().then(
+			({ player }) => void (who === this.#who && this.#is(player)),
+			() => {} // then nobody is, until they say so
+		);
+	}
+	#met: Promise<void> = Promise.resolve();
+
 	#is(player: string | null) {
 		this.player = player;
 		this.#who++;
@@ -181,6 +192,7 @@ class Board {
 		if (!this.#who) this.player = ranked.player;
 		const mine = this.standing;
 		const checked = await finish(ranked, run);
+		await this.#met;
 		if (this.standing !== mine) return; // another run has ended since
 		if (!checked) {
 			const old = await outdated();

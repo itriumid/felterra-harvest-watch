@@ -2,10 +2,10 @@
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { portrait, poster } from '#lib/game/charms.js';
-	import type { Kind } from '#lib/game/nights.js';
+	import type { Figure } from '#lib/game/puppets.js';
 	import type { Charm } from '#lib/game/rules.js';
 
-	const { charm, guest }: { charm?: Charm; guest?: Kind | 'swarm' } = $props();
+	const { charm, guest }: { charm?: Charm; guest?: Figure | 'swarm' } = $props();
 
 	function draw(canvas: HTMLCanvasElement) {
 		let request = 0;

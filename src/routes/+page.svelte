@@ -6,6 +6,7 @@
 	import Header from '#lib/components/Header.svelte';
 	import Join from '#lib/components/Join.svelte';
 	import Keys from '#lib/components/Keys.svelte';
+	import Kit from '#lib/components/Kit.svelte';
 	import Lesson from '#lib/components/Lesson.svelte';
 	import Paused from '#lib/components/Paused.svelte';
 	import Records from '#lib/components/Records.svelte';
@@ -16,16 +17,20 @@
 
 	/** Moves between a panel's buttons with the arrow keys. */
 	function walk(by: 1 | -1) {
-		const buttons = [...main.querySelectorAll<HTMLElement>('button, a')];
+		const buttons = [...main.querySelectorAll<HTMLElement>('button, a')].filter(
+			(button) => !button.closest('[inert]') // a panel on its way out
+		);
 		const at = buttons.findIndex((button) => button === document.activeElement);
 		buttons[(at + (at < 0 && by < 0 ? 0 : by) + buttons.length) % buttons.length]?.focus();
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
 		const { key, target } = event;
 		const { screen } = session;
 		const typing = screen === 'play' || screen === 'lesson';
+		const held = event.metaKey || event.ctrlKey || event.altKey;
+		// With one of those keys Backspace takes a whole word, and here it always does.
+		if ((held && !(typing && key === 'Backspace')) || event.repeat) return;
 		if (key === 'Escape') {
 			if (screen === 'play' || screen === 'paused') session.leave();
 		} else if (typing && ['Backspace', ' ', 'Enter', 'Tab'].includes(key)) {
@@ -59,8 +64,14 @@
 		content="A typing game. Tell the story word by word, and the hungry animals sit down to listen instead of taking the rice."
 	/>
 </svelte:head>
-<svelte:window {onkeydown} />
-<svelte:document onvisibilitychange={() => document.hidden && session.pause()} />
+<svelte:window {onkeydown} onpagehide={() => session.keep()} onstorage={() => session.noticed()} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (!document.hidden) return;
+		session.pause();
+		session.keep(); // a phone may close it from here without another word
+	}}
+/>
 
 <Header />
 <!-- Any press may be the first, and sound can only start with one. -->
@@ -69,23 +80,29 @@
 	<canvas data-stage {@attach (canvas) => untrack(() => session.start(canvas))}>
 		The shadow play: guests walk toward the granary, each carrying a word to type.
 	</canvas>
-	{#if session.screen === 'title'}
-		<Title />
-	{:else if session.screen === 'board'}
-		<Board />
-	{:else if session.screen === 'join'}
-		<Join />
-	{:else if session.screen === 'records'}
-		<Records />
-	{:else if session.screen === 'lesson'}
-		<Lesson />
-	{:else if session.screen === 'charm'}
-		<Charms />
-	{:else if session.screen === 'paused'}
-		<Paused />
-	{:else if session.screen === 'ending' && session.ending}
-		<Ending ending={session.ending} />
-	{/if}
+	<!-- New every time. Otherwise a screen that comes back while it's still going dark is the old one, with
+	     whatever it held. -->
+	{#key session.turn}
+		{#if session.screen === 'title'}
+			<Title />
+		{:else if session.screen === 'board'}
+			<Board />
+		{:else if session.screen === 'join'}
+			<Join />
+		{:else if session.screen === 'records'}
+			<Records />
+		{:else if session.screen === 'lesson'}
+			<Lesson />
+		{:else if session.screen === 'play'}
+			<Kit />
+		{:else if session.screen === 'charm'}
+			<Charms />
+		{:else if session.screen === 'paused'}
+			<Paused />
+		{:else if session.screen === 'ending' && session.ending}
+			<Ending ending={session.ending} />
+		{/if}
+	{/key}
 </main>
 {#if session.keysShown}<Keys />{/if}
 

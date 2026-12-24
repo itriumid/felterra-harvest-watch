@@ -6,11 +6,17 @@
 
 	interface Props {
 		text: string;
+		/** A heading over it, and below it what the thing is doing right now. */
+		name?: string;
+		now?: string;
+		/** Beside typing: a tap opens it without holding, and the next letter puts it away. */
+		brief?: boolean;
 		side?: 'left' | 'right' | 'above' | 'under-left' | 'under-right';
 		children: Snippet<[id: string]>;
 	}
-	const { text, side = 'above', children }: Props = $props();
+	const { text, name, now, brief = false, side = 'above', children }: Props = $props();
 	const id = $props.id();
+	let place: HTMLElement;
 
 	let open = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -33,7 +39,8 @@
 		held = false;
 		if (rests(event)) return;
 		clearTimeout(timer);
-		timer = setTimeout(() => (open = held = true), 450);
+		if (brief) open = held = true;
+		else timer = setTimeout(() => (open = held = true), 450);
 	}
 	function lift(event: PointerEvent) {
 		if (!rests(event) && !held) clearTimeout(timer);
@@ -42,22 +49,25 @@
 		if (held) {
 			event.preventDefault();
 			event.stopPropagation();
-		} else close();
+		} else if (!brief) close();
 		held = false;
 	}
 	/** Escape puts the words away first. Pressed again, it does what it does on the page. */
-	function escape(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !open) return;
-		event.stopPropagation();
+	function key(event: KeyboardEvent) {
+		// On a screen that's going dark it has no say anymore.
+		if (!open || place.closest('[inert]')) return;
+		if (event.key === 'Escape') event.stopPropagation();
+		else if (!brief) return;
 		close();
 	}
 	$effect(() => () => clearTimeout(timer));
 </script>
 
-<svelte:window onkeydowncapture={escape} onpointerdowncapture={() => open && close()} />
+<svelte:window onkeydowncapture={key} onpointerdowncapture={() => open && close()} />
 
 <!-- It only listens in on the control inside, which is what gets pressed and focused. -->
 <span
+	bind:this={place}
 	class={['about', side]}
 	role="presentation"
 	onpointerenter={(event) => {
@@ -87,7 +97,11 @@
 	}}
 >
 	{@render children(id)}
-	<span {id} role="tooltip" class="cut tip" hidden={!open}>{text}</span>
+	<span {id} role="tooltip" class="cut tip" hidden={!open}>
+		{#if name}<b aria-hidden="true">{name}</b>{/if}
+		{text}
+		{#if now}<span class="now">{now}</span>{/if}
+	</span>
 </span>
 
 <style>
@@ -117,6 +131,15 @@
 		text-wrap: pretty;
 		filter: drop-shadow(0 3px 5px #140b0b66);
 	}
+	b {
+		display: block;
+		font: 400 1.25rem/1.2 var(--carved);
+	}
+	.now {
+		display: block;
+		color: #7c1f2a;
+		font-weight: 700;
+	}
 	.tip[hidden] {
 		display: none;
 	}
@@ -138,7 +161,7 @@
 	.above .tip {
 		bottom: calc(100% + 0.6rem);
 		left: 50%;
-		translate: -50%;
+		translate: calc(-50% + var(--shift, 0px));
 	}
 	.under-left .tip {
 		top: calc(100% + 0.5rem);
