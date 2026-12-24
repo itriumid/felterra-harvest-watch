@@ -300,7 +300,10 @@ export const CHAPTERS: Chapter[] = [
 			{
 				id: 'playing',
 				name: 'While playing',
-				says: ['Type the letters. There is no need for a space or Enter after a word.'],
+				says: [
+					'Type the letters. There is no need for a space or Enter after a word.',
+					'If the page closes in the middle of a run, the menu offers to continue it from the same moment, in the same browser. It can still go on the board for 12 hours, unless an update has changed the rules.'
+				],
 				facts: [
 					['Backspace', 'Lets go of a word'],
 					['Escape', 'Stops the game, and carries on again']

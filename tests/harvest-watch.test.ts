@@ -378,6 +378,50 @@ test('the lamp goes to the wiki and back with the browser too', async ({ page })
 	await expect(panel(page)).toHaveCount(1);
 });
 
+test('a run that was closed can be continued', async ({ page, isMobile }) => {
+	const score = page.locator('.count .number');
+	const left = () => page.evaluate(() => JSON.parse(localStorage['harvest-watch:unfinished']));
+	await open(page);
+	await press(page, 'play', isMobile);
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	await expect(panel(page)).toHaveCount(0);
+	// The first guest needs a moment to come in.
+	await expect(async () => {
+		await say(page, firstWord, isMobile);
+		await expect(score).not.toHaveText('0', { timeout: 100 });
+	}).toPass();
+	const before = await score.innerText();
+	await page.reload();
+	const again = page.getByRole('button', { name: 'continue' });
+	await expect(again).toBeVisible();
+	await (isMobile ? again.tap() : again.click());
+	await expect(page.getByRole('heading', { name: 'The lamp is waiting' })).toBeVisible();
+	await expect(score).toHaveText(before);
+	const { tick } = await left();
+	await press(page, 'Carry on', isMobile);
+	await expect(panel(page)).toHaveCount(0);
+	// Another one replaces it only once something has been typed.
+	await press(page, 'Pause and menu', isMobile);
+	await press(page, 'Leave for the menu', isMobile);
+	await expect(again).toBeVisible();
+	const { seed, tick: later } = await left();
+	expect(later).toBeGreaterThan(tick);
+	await page.goto('/harvest-watch/?seed=2&night=1');
+	await press(page, 'play', isMobile);
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	await page.reload();
+	await expect(again).toBeVisible();
+	expect((await left()).seed).toBe(seed);
+	// One played by other rules can't be.
+	await page.evaluate(() => {
+		const run = JSON.parse(localStorage['harvest-watch:unfinished']);
+		localStorage['harvest-watch:unfinished'] = JSON.stringify({ ...run, rules: 1 });
+	});
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
+	await expect(again).toHaveCount(0);
+});
+
 test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
 	test.skip(!isMobile, 'Only thumbs type where the cards come up');
 	await open(page, '?seed=1&auto=40&from=99999&charm&touch');

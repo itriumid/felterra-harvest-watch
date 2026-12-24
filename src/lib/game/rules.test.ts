@@ -18,6 +18,7 @@ import {
 	CHARMS,
 	CHARM_AFTER,
 	ECHO_RESTS,
+	rebuild,
 	MOST,
 	RULES,
 	type Charm,
@@ -420,6 +421,32 @@ test("a recorded run plays back to the same score, and a tampered one doesn't", 
 				run.log.filter((_, index) => index % 9)
 			);
 			assert.notEqual(cut?.score, run.score);
+		}
+});
+
+test('a run that was left goes on from the same moment', () => {
+	for (const endless of [false, true])
+		for (const share of [0.1, 0.4, 0.75]) {
+			const night = makeNight(7);
+			const whole = play(night, { speed: 50, habit: 'chainer', seed: 7, endless });
+			const until = Math.floor(whole.tick * share);
+			const run = rebuild(
+				night,
+				'keyboard',
+				whole.log.filter(([tick]) => tick <= until),
+				{ endless, until }
+			);
+			assert.ok(run);
+			assert.equal(run.tick, until);
+			for (const [tick, what, charm] of whole.log.filter(([tick]) => tick > until)) {
+				while (run.tick < tick) step(run);
+				if (what === 'charm') choose(run, charm!);
+				else if (what === '-') letGo(run);
+				else type(run, what);
+			}
+			while (run.phase === 'playing') step(run);
+			assert.equal(run.score, whole.score);
+			assert.deepEqual(run.log, whole.log);
 		}
 });
 

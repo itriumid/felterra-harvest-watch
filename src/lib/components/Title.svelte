@@ -9,14 +9,18 @@
 	import Tip from './Tip.svelte';
 	import Word from './Word.svelte';
 
-	const ABOUT: Record<string, string> = {
+	const left = $derived(session.unfinished);
+	const ABOUT: Record<string, string> = $derived({
+		continue: left
+			? `Go on with the ${left.endless ? 'endless run' : 'run'} you left, at scene ${left.scene + 1} with ${left.score.toLocaleString('en-US')} points.`
+			: '',
 		play: "Tell tonight's tale until dawn: six scenes, a last guest, and then the swarm.",
 		endless: `Scene after scene until the granary is empty. The swarm comes every ${SWARM_EVERY}, and the last guest every ${BOSS_EVERY}.`,
 		learn: 'Four words that show how a chain works. It takes a minute.',
 		board: 'The best tellers, tonight and of all time.',
 		wiki: 'Everything in the game, explained: guests, charms, chains and the board.',
 		records: 'Your own last runs, kept in this browser only.'
-	};
+	});
 	/** The first word and the one left over at the end take a whole row. */
 	const wide = (index: number) => !index || (index === session.words.length - 1 && index % 2 === 1);
 	const side = (index: number) => (wide(index) || index % 2 === 0 ? 'right' : 'left');

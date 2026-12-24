@@ -26,6 +26,8 @@ Nobody is hurt, and nobody is the villain. Everyone is equal in Felterra, includ
 
 Endless has no dawn. The swarm comes after every fifth scene, and the last guest leads every tenth.
 
+A run that was closed by accident can be continued from the menu, from the very moment it was left.
+
 Tales are short and written by hand: a title, an opening line, a finale and a closing line. The words of the night suit its tale. They don't form a readable story, and we don't pretend they do.
 
 ## The look

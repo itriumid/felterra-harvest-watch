@@ -488,8 +488,13 @@ export const accuracy = (run: Run) =>
 export const wordsAMinute = (run: Run) =>
 	run.tick ? run.correct / 5 / (run.tick / TICKS / 60) : 0;
 
-/** Plays a recorded run again from its letters alone, the way a server would check a score. */
-export function replay(night: Night, pace: Pace, log: Entry[], endless = false): Run | null {
+/** Plays a recording again up to its last letter, and then to this moment. */
+export function rebuild(
+	night: Night,
+	pace: Pace,
+	log: Entry[],
+	{ endless = false, until = 0 } = {}
+): Run | null {
 	const run = newRun(night, pace, endless);
 	for (const [tick, what, charm] of log) {
 		while (run.tick < tick && run.phase === 'playing') step(run);
@@ -499,7 +504,12 @@ export function replay(night: Night, pace: Pace, log: Entry[], endless = false):
 		} else if (what === '-') letGo(run);
 		else if (type(run, what) === 'ignored') return null;
 	}
-	while (run.phase === 'playing') step(run);
+	while (run.tick < until && run.phase === 'playing') step(run);
 	run.events.length = 0;
 	return run;
+}
+
+/** Plays a recorded run again from its letters alone, the way a server would check a score. */
+export function replay(night: Night, pace: Pace, log: Entry[], endless = false): Run | null {
+	return rebuild(night, pace, log, { endless, until: Infinity });
 }

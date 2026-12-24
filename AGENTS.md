@@ -117,12 +117,14 @@ Workers Builds deploys `main`, so **anything merged ships.**
   checked. `?seed`, `?night` and `?auto` never ask for one.
 - **Balance is measured.** After changing words, speeds, pay or upgrades, run `pnpm balance` and
   `pnpm balance charms`, and give the numbers before and after.
+- **A run that was left can go on.** The browser keeps its letters (`keep` in the session) and `rebuild` plays them
+  again up to that moment. Whatever a run needs has to come out of its letters, or it's missing afterwards.
 - **The run isn't reactive.** It changes 60 times a second, so `src/lib/session.svelte.ts` keeps it
   as a plain object and copies out what the page shows.
 - **The loop asks for its next frame first,** and the stage ignores sizes under 2 pixels. Both keep
   a resize to nothing from ending the game.
 - **Saved keys stay as they are** (`src/lib/store.ts`): `best:<night>:<pace>`, `runs`, `learned`,
-  `sound` and `music`, each after `harvest-watch:`, because other games will share the address.
+  `sound`, `music` and `unfinished`, each after `harvest-watch:`, because other games will share the address.
   Renaming one loses people's scores.
 - **The game has its own colors,** in `src/app.css`, not Itrium's pink. Gold marks the chain and
   whatever is chosen; menu entries and cards fill with gold instead of showing an outline.

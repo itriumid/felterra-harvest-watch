@@ -62,8 +62,14 @@
 		content="A typing game. Tell the story word by word, and the hungry animals sit down to listen instead of taking the rice."
 	/>
 </svelte:head>
-<svelte:window {onkeydown} />
-<svelte:document onvisibilitychange={() => document.hidden && session.pause()} />
+<svelte:window {onkeydown} onpagehide={() => session.keep()} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (!document.hidden) return;
+		session.pause();
+		session.keep(); // a phone may close it from here without another word
+	}}
+/>
 
 <Header />
 <!-- Any press may be the first, and sound can only start with one. -->

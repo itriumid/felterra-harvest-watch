@@ -5,18 +5,19 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { read, write } from './store.ts';
-import { CHARMS, TICKS } from './game/rules.ts';
+import { CHARMS, RULES, TICKS } from './game/rules.ts';
 import {
 	accuracy,
 	choose,
 	letGo,
 	newRun,
 	offered,
+	rebuild,
 	step,
 	type,
 	wordsAMinute
 } from './game/rules.ts';
-import type { Charm, Pace, Run } from './game/rules.ts';
+import type { Charm, Entry, Pace, Run } from './game/rules.ts';
 import { makeNight, nightAt, taleOf, type Night } from './game/nights.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
 import * as sound from './game/sound.ts';
@@ -40,6 +41,20 @@ export interface Result {
 	dawn: boolean;
 	words: number;
 	charms: Charm[];
+}
+/** A run that was left before it ended. Its letters are enough to play it again up to that moment. */
+interface Unfinished {
+	rules: number;
+	night: number;
+	seed: number;
+	pace: Pace;
+	endless: boolean;
+	tick: number;
+	log: Entry[];
+	ranked: online.Ranked | null;
+	/** For the menu, which doesn't play it again. */
+	scene: number;
+	score: number;
 }
 export interface Ending extends Result {
 	closing: string;
@@ -90,6 +105,8 @@ class Session {
 	learned = $state(false);
 	best = $state(0);
 	results = $state.raw<Result[]>([]);
+	/** The run that can be continued. */
+	unfinished = $state.raw<Unfinished | null>(null);
 	soundOn = $state(true);
 	musicOn = $state(true);
 
@@ -98,6 +115,7 @@ class Session {
 		if (this.screen === 'charm') return this.offers;
 		if (this.screen !== 'title') return [];
 		return [
+			...(this.unfinished ? ['continue'] : []),
 			'play',
 			'endless',
 			'learn',
@@ -156,6 +174,7 @@ class Session {
 		this.ready = true;
 		if (this.#flags.has('auto')) this.#playItself();
 		return () => {
+			this.keep();
 			cancelAnimationFrame(request);
 			stage.close();
 			sound.music('quiet');
@@ -167,8 +186,11 @@ class Session {
 		// still hand out the old one, and it mustn't reload that over and over.
 		if (this.#shown) void this.#renew();
 		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
+		this.keep();
 		const played = !!this.#run;
 		this.#run = null;
+		const unfinished = this.#flags.has('auto') ? null : read<Unfinished>('unfinished');
+		this.unfinished = unfinished?.rules === RULES ? unfinished : null;
 		this.#shuffle();
 		this.#stage?.reset();
 		if (played) this.#stage?.light({ dark: true });
@@ -222,6 +244,61 @@ class Session {
 		this.#show('play');
 		sound.newSong();
 		sound.music('play', 0);
+	}
+
+	/** Remembers the run being played, in case the page closes. One without a letter isn't worth it. */
+	keep() {
+		const run = this.#run;
+		if (!run?.log.length || this.#flags.has('auto')) return;
+		if (!['play', 'paused', 'charm'].includes(this.screen)) return;
+		const { tick, log, pace, endless, scene, score } = run;
+		const [night, ranked] = [this.number, this.#ranked];
+		const { seed } = run.night;
+		const kept: Unfinished = {
+			rules: RULES,
+			night,
+			seed,
+			pace,
+			endless,
+			tick,
+			log,
+			ranked,
+			scene,
+			score
+		};
+		write('unfinished', kept);
+	}
+
+	/** Goes on with the run that was left, from the very moment it was. */
+	continue() {
+		const left = this.unfinished;
+		if (!left || this.#beginning) return;
+		sound.wake();
+		this.number = left.night;
+		this.#shuffle(left.seed);
+		const { pace, endless, tick } = left;
+		const run = rebuild(this.#night, pace, left.log, { endless, until: tick });
+		if (!run) {
+			write('unfinished', null);
+			return this.menu();
+		}
+		this.pace = pace;
+		this.endless = endless;
+		this.best = this.#bestScore();
+		this.tale = this.#night.tale.title;
+		this.over = false;
+		this.#ranked = left.ranked;
+		this.#run = run;
+		this.#stage?.reset();
+		this.#stage?.fill(run.listeners, this.#shade());
+		this.#stage?.light({ dark: true });
+		this.#tally();
+		sound.newSong();
+		if (run.phase === 'charm') this.#offer(run);
+		else if (run.phase === 'over') {
+			this.over = true;
+			this.#finish(run);
+		} else this.#show('paused');
 	}
 
 	pause() {
@@ -283,6 +360,7 @@ class Session {
 	/** Chooses by its word, whether it was typed, tapped or clicked. */
 	pick(word: string) {
 		if (this.screen === 'charm') this.#take(word as Charm);
+		else if (word === 'continue') this.continue();
 		else if (word === 'play') this.begin();
 		else if (word === 'endless') this.begin(true);
 		else if (word === 'learn') this.learn();
@@ -352,12 +430,14 @@ class Session {
 	#offer(run: Run) {
 		this.offers = offered(run);
 		this.#show('charm');
+		this.keep();
 		sound.music('hush');
 		if (this.#typist) setTimeout(() => this.#take(this.offers[0]), 1200);
 	}
 
 	#finish(run: Run) {
 		if (this.#run !== run) return;
+		if (read<Unfinished>('unfinished')?.seed === run.night.seed) write('unfinished', null);
 		const before = this.#bestScore(run.endless);
 		// Anyone can send a link where the game plays itself. Such a run is shown, but it isn't the
 		// player's, so it's only kept while developing.
@@ -526,6 +606,7 @@ class Session {
 			else if (event.type === 'scene') {
 				sound.gong();
 				sound.music('play', event.scene);
+				this.keep();
 			} else if (event.type === 'lit') {
 				// These four are heard already: in the words, or as the gong itself.
 				if (!['gong', 'echo', 'greedy', 'saga'].includes(event.charm)) sound.charm();
