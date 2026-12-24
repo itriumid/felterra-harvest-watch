@@ -422,6 +422,31 @@ test('a run that was closed can be continued', async ({ page, isMobile }) => {
 	await expect(again).toHaveCount(0);
 });
 
+test('Backspace lets go of a word, with Control too', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'Phones have a key of their own');
+	await open(page);
+	await page.keyboard.type('play');
+	await expect(page.getByText('Night 1', { exact: true })).toBeVisible();
+	const letters = () =>
+		page.evaluate(() => {
+			dispatchEvent(new Event('pagehide'));
+			const run = JSON.parse(localStorage['harvest-watch:unfinished'] ?? '{"log":[]}');
+			return run.log.map(([, what]: [number, string]) => what).join('');
+		});
+	// The first guest needs a moment to come in, and until then there's no word to let go of.
+	await expect(async () => {
+		await page.keyboard.press(firstWord[0]);
+		await page.keyboard.press('Backspace');
+		expect(await letters()).toMatch(/-$/);
+	}).toPass();
+	for (const keys of ['Control+Backspace', 'Alt+Backspace']) {
+		await page.keyboard.press(firstWord[0]);
+		expect(await letters()).not.toMatch(/-$/);
+		await page.keyboard.press(keys);
+		expect(await letters(), keys).toMatch(/-$/);
+	}
+});
+
 test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
 	test.skip(!isMobile, 'Only thumbs type where the cards come up');
 	await open(page, '?seed=1&auto=40&from=99999&charm&touch');

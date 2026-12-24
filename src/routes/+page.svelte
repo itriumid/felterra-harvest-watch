@@ -25,10 +25,12 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
 		const { key, target } = event;
 		const { screen } = session;
 		const typing = screen === 'play' || screen === 'lesson';
+		const held = event.metaKey || event.ctrlKey || event.altKey;
+		// With one of those keys Backspace takes a whole word, and here it always does.
+		if ((held && !(typing && key === 'Backspace')) || event.repeat) return;
 		if (key === 'Escape') {
 			if (screen === 'play' || screen === 'paused') session.leave();
 		} else if (typing && ['Backspace', ' ', 'Enter', 'Tab'].includes(key)) {
