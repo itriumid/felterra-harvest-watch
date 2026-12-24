@@ -64,7 +64,7 @@
 		content="A typing game. Tell the story word by word, and the hungry animals sit down to listen instead of taking the rice."
 	/>
 </svelte:head>
-<svelte:window {onkeydown} onpagehide={() => session.keep()} />
+<svelte:window {onkeydown} onpagehide={() => session.keep()} onstorage={() => session.noticed()} />
 <svelte:document
 	onvisibilitychange={() => {
 		if (!document.hidden) return;

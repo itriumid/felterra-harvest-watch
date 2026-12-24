@@ -45,6 +45,9 @@ export interface Result {
 }
 /** A run that was left before it ended. Its letters are enough to play it again up to that moment. */
 interface Unfinished {
+	id: number;
+	/** Which tab is playing it. Only that one may keep it or finish it. */
+	tab: number;
 	rules: number;
 	night: number;
 	seed: number;
@@ -79,6 +82,8 @@ const LESSON = [
 	{ words: ['rain', 'eel'], right: 'eel' }
 ];
 export const LESSON_STEPS = LESSON.length;
+
+const chance = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 class Session {
 	/** How often the screen has changed. Opening the menu on the menu doesn't count. */
@@ -140,6 +145,9 @@ class Session {
 	#run: Run | null = null;
 	/** The server's ticket for this run, if it handed it out. */
 	#ranked: online.Ranked | null = null;
+	/** Tells this run from every other, and this tab from other tabs. */
+	#id = 0;
+	#tab = chance();
 	#beginning = false;
 	/** How many screens there have been. */
 	#shown = 0;
@@ -190,12 +198,11 @@ class Session {
 		// A page that was just opened is as new as it gets. For a moment after an update the server may
 		// still hand out the old one, and it mustn't reload that over and over.
 		if (this.#shown) void this.#renew();
+		this.keep(); // first, while this is still the run's own night
 		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
-		this.keep();
 		const played = !!this.#run;
 		this.#run = null;
-		const unfinished = this.#flags.has('auto') ? null : read<Unfinished>('unfinished');
-		this.unfinished = unfinished?.rules === RULES ? unfinished : null;
+		this.unfinished = this.#left();
 		this.#shuffle();
 		this.#stage?.reset();
 		if (played) this.#stage?.light({ dark: true });
@@ -240,6 +247,7 @@ class Session {
 		this.endless = endless;
 		this.#shuffle(this.#ranked?.seed);
 		this.#run = newRun(this.#night, this.pace, endless);
+		this.#id = chance();
 		this.tale = this.#night.tale.title;
 		this.over = false;
 		this.#spare = 0;
@@ -254,30 +262,49 @@ class Session {
 	/** Remembers the run being played, in case the page closes. One without a letter isn't worth it. */
 	keep() {
 		const run = this.#run;
-		if (!run?.log.length || this.#flags.has('auto')) return;
+		if (!run?.log.length || this.#flags.has('auto') || this.#moved()) return;
 		if (!['play', 'paused', 'charm'].includes(this.screen)) return;
 		const { tick, log, pace, endless, scene, score } = run;
-		const [night, ranked] = [this.number, this.#ranked];
-		const { seed } = run.night;
 		const kept: Unfinished = {
+			id: this.#id,
+			tab: this.#tab,
 			rules: RULES,
-			night,
-			seed,
+			night: this.number,
+			seed: run.night.seed,
 			pace,
 			endless,
 			tick,
 			log,
-			ranked,
+			ranked: this.#ranked,
 			scene,
 			score
 		};
 		write('unfinished', kept);
 	}
 
+	/** Has another tab gone on with this run? Then it's that one's to keep and to finish. */
+	#moved() {
+		const kept = read<Unfinished>('unfinished');
+		return !!this.#run && kept?.id === this.#id && kept.tab !== this.#tab;
+	}
+
+	/** Another tab changed what this browser remembers. */
+	noticed() {
+		if (this.#moved() && ['play', 'paused', 'charm'].includes(this.screen)) this.menu();
+		else if (this.screen === 'title') this.unfinished = this.#left();
+	}
+
+	/** The run that was left, if it can still be played the same way. */
+	#left() {
+		const left = this.#flags.has('auto') ? null : read<Unfinished>('unfinished');
+		return left?.rules === RULES ? left : null;
+	}
+
 	/** Goes on with the run that was left, from the very moment it was. */
 	continue() {
-		const left = this.unfinished;
-		if (!left || this.#beginning) return;
+		if (this.#beginning) return;
+		const left = this.#left(); // another tab may have gone further, or finished it
+		if (!left) return this.menu();
 		sound.wake();
 		this.number = left.night;
 		this.#shuffle(left.seed);
@@ -287,12 +314,16 @@ class Session {
 			write('unfinished', null);
 			return this.menu();
 		}
+		this.#id = left.id;
+		write('unfinished', { ...left, tab: this.#tab });
 		this.pace = pace;
 		this.endless = endless;
 		this.best = this.#bestScore();
 		this.tale = this.#night.tale.title;
 		this.over = false;
-		this.#ranked = left.ranked;
+		// Someone else may be signed in by now than when the run was handed out.
+		this.#ranked = left.ranked && { ...left.ranked, player: null };
+		if (this.#ranked) board.meet();
 		this.#run = run;
 		this.#stage?.reset();
 		this.#stage?.fill(run.listeners, this.#shade());
@@ -442,7 +473,9 @@ class Session {
 
 	#finish(run: Run) {
 		if (this.#run !== run) return;
-		if (read<Unfinished>('unfinished')?.seed === run.night.seed) write('unfinished', null);
+		const ranked = this.#moved() ? null : this.#ranked;
+		if (ranked === this.#ranked && read<Unfinished>('unfinished')?.id === this.#id)
+			write('unfinished', null);
 		const before = this.#bestScore(run.endless);
 		// Anyone can send a link where the game plays itself. Such a run is shown, but it isn't the
 		// player's, so it's only kept while developing.
@@ -473,7 +506,7 @@ class Session {
 			before
 		};
 		this.#show('ending');
-		void board.stand(this.#ranked, run);
+		void board.stand(ranked, run);
 		if (!this.#fixed()) online.prepare();
 	}
 
@@ -517,8 +550,9 @@ class Session {
 		if (!ending) return null;
 		const { score, dawn, charms, tale, guest, crowd } = ending;
 		const { standing, player } = board;
-		// The board has everyone's best. After a lesser run, that place isn't this score's.
-		const placed = standing.is === 'shown' && standing.best === score;
+		// The board has everyone's best. After a lesser run, that place isn't this score's. And whoever has
+		// signed out since isn't named.
+		const placed = standing.is === 'shown' && standing.best === score && standing.name === player;
 		return {
 			score,
 			dawn,
@@ -563,8 +597,7 @@ class Session {
 
 	/** Other words, other guests, other charms: every run draws its own number. */
 	#shuffle(ranked?: number) {
-		const seed =
-			ranked ?? (Number(this.#flags.get('seed')) || crypto.getRandomValues(new Uint32Array(1))[0]);
+		const seed = ranked ?? (Number(this.#flags.get('seed')) || chance());
 		this.#night = makeNight(seed, taleOf(this.number));
 	}
 

@@ -121,6 +121,31 @@ for (const [name, answers] of [
 		).toBeVisible();
 	});
 
+test("a run that was left is nobody else's to put on the board", async ({ page }) => {
+	await hurry(page);
+	await page.route('**/api/runs', async (route) =>
+		route.fulfill({ json: await handOut(minutesAgo(20)) })
+	);
+	// It was handed out to someone who has signed out since.
+	const { night, seed, rules, ticket } = await handOut(minutesAgo(20));
+	const left = {
+		...{ id: 7, tab: 7, rules, night, seed, pace: 'keyboard', endless: false, tick: 0 },
+		...{ log: [], scene: 0, score: 0, ranked: { night, seed, rules, ticket, player: 'Tompel' } }
+	};
+	await page.goto('/harvest-watch');
+	await page.evaluate(
+		(run) => (localStorage['harvest-watch:unfinished'] = JSON.stringify(run)),
+		left
+	);
+	await page.reload();
+	await page.getByRole('button', { name: 'continue' }).click();
+	await page.clock.runFor(1100);
+	await page.getByRole('button', { name: 'Carry on' }).click();
+	await lose(page);
+	await expect(page.getByRole('button', { name: 'Put it on the board' })).toBeVisible();
+	expect(await page.evaluate(() => localStorage['harvest-watch:unfinished'])).toBe('null');
+});
+
 test('a page older than the game says so, and renews itself at the menu', async ({
 	page,
 	forgive

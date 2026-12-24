@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { makeNight, TALES } from '../src/lib/game/nights.ts';
-import { newRun, step } from '../src/lib/game/rules.ts';
+import { newRun, RULES, step, type Pace } from '../src/lib/game/rules.ts';
 import { passBotCheck } from './bot-check.ts';
 import { test as base } from './page.ts';
 
@@ -420,6 +420,64 @@ test('a run that was closed can be continued', async ({ page, isMobile }) => {
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
 	await expect(again).toHaveCount(0);
+});
+
+/** A run that was left on another night than the one the address asks for. */
+const leftOn = (night: number, pace: Pace) => ({
+	id: 7,
+	tab: 7,
+	rules: RULES,
+	night,
+	seed: 5,
+	pace,
+	endless: false,
+	tick: 0,
+	log: [[0, '-']],
+	ranked: null,
+	scene: 0,
+	score: 0
+});
+
+test('a run keeps its night, and belongs to the tab that went on with it last', async ({
+	page,
+	isMobile
+}) => {
+	await open(page);
+	const slot = (tab: Page) =>
+		tab.evaluate(() => JSON.parse(localStorage['harvest-watch:unfinished']));
+	await page.evaluate(
+		(run) => (localStorage['harvest-watch:unfinished'] = JSON.stringify(run)),
+		leftOn(3, isMobile ? 'touch' : 'keyboard')
+	);
+	await page.reload();
+	const paused = (tab: Page) => tab.getByRole('heading', { name: 'The lamp is waiting' });
+	await press(page, 'continue', isMobile);
+	await expect(paused(page)).toBeVisible();
+	await expect(page.getByText('Night 3', { exact: true })).toBeVisible();
+	// The menu is about tonight, and the run is still about its own night.
+	await press(page, 'Carry on', isMobile);
+	await expect(panel(page)).toHaveCount(0);
+	const { tick } = await slot(page);
+	await say(page, 'e', isMobile);
+	await press(page, 'Pause and menu', isMobile);
+	await press(page, 'Leave for the menu', isMobile);
+	await expect(page.getByRole('button', { name: 'continue' })).toBeVisible();
+	const kept = await slot(page);
+	expect(kept).toMatchObject({ id: 7, night: 3 });
+	expect(kept.tick).toBeGreaterThan(tick);
+
+	await press(page, 'continue', isMobile);
+	await expect(paused(page)).toBeVisible();
+	const other = await page.context().newPage();
+	await other.route('**/api/runs', (route) => route.fulfill({ status: 201, json: {} }));
+	await open(other);
+	await press(other, 'continue', isMobile);
+	await expect(paused(other)).toBeVisible();
+	const { tab } = await slot(other);
+	await expect(paused(page), 'the first tab lets go of it').toHaveCount(0);
+	await page.close({ runBeforeUnload: true });
+	expect((await slot(other)).tab).toBe(tab);
+	await expect(paused(other)).toBeVisible();
 });
 
 test('Backspace lets go of a word, with Control too', async ({ page, isMobile }) => {
