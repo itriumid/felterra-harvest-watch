@@ -369,6 +369,21 @@ test('each charm does what it says', () => {
 	run.chain = ['er'];
 	say(run, 'owl');
 	assert.equal(run.links, 3);
+
+	// The words of the links that are left stay on the thread, and no others.
+	for (const [length, kept] of [
+		[9, 3],
+		[4, 1],
+		[2, 0]
+	]) {
+		run = withWords('owl');
+		run.charms = ['kite'];
+		const chain = Array.from({ length }, (_, index) => `${index}er`);
+		Object.assign(run, { links: length, chain });
+		say(run, 'owl');
+		assert.deepEqual(run.chain, [...chain.slice(0, kept), 'owl']);
+		assert.equal(run.links, kept + 1);
+	}
 });
 
 test('charms are offered three at a time, and none is offered twice in a night', () => {

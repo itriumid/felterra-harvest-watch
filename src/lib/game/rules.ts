@@ -260,8 +260,9 @@ function finish(run: Run, guest: Guest) {
 		const kept = has(run, 'kite') ? Math.floor(run.links / 3) : 0;
 		if (run.links > 1) run.events.push({ type: 'broke', links: run.links, kept });
 		if (kept) lit(run, 'kite');
+		// The first of its words stay too, as many as the links that are left.
+		run.chain = run.chain.slice(0, Math.ceil((run.chain.length * kept) / (run.links || 1)));
 		run.links = kept;
-		run.chain = [];
 	}
 	const before = run.links;
 	const added = spared ? 0 : weight(run, guest);

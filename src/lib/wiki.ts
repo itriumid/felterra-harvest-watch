@@ -105,7 +105,7 @@ const TIPS: Record<Charm, string> = {
 	drum: 'The right letter still has to come next, so a slip only costs time.',
 	lantern: 'Its light on the ground shows where they slow down.',
 	cakes: `You never have more than ${SACKS} sacks.`,
-	kite: 'Break a chain of 12 and you keep 4 links, and the new word makes it 5.'
+	kite: 'Break a chain of 12 and you keep 4 links, and the new word makes it 5. The words it saved stay on the thread.'
 };
 
 export const CHAPTERS: Chapter[] = [

@@ -165,7 +165,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	let last: Finale = 'rhino';
 	const figure = (kind: Kind): Figure => (kind === 'rhino' ? last : kind);
 	let fallen: { words: string[]; from: number; after: number } | null = null; // after: how many didn't fall
-	let held: { words: string[]; from: number } | null = null; // links the kite caught
+	let held: { word: number; from: number } | null = null; // the last word the kite holds on to
 	let caught: { word: number; from: number } | null = null; // the word the loose knot tied on
 	let doubled: { word: number; from: number } | null = null; // a long word that counted twice
 	let cakes = 0; // where the rice cakes stand
@@ -697,7 +697,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	function ties(points: Point[], hidden: number) {
 		const before = (word: number) => {
 			const [first, second] = [points[word - hidden - 1], points[word - hidden]];
-			return first && second && { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 + 9 };
+			if (!second) return null;
+			// The first word has nothing before it, so there it hangs below.
+			if (!first) return { x: second.x, y: second.y + 38 };
+			return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 + 9 };
 		};
 		if (caught) {
 			const share = (clock - caught.from) / 1.7;
@@ -729,21 +732,30 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		}
 	}
 
-	/** The links the kite saved hang from it for a moment, and are then drawn back up into the chain. */
-	function kite(run: Run) {
+	/** The kite comes over to hold the links it saved, and goes back to its place. */
+	function kite(run: Run, points: Point[]) {
 		if (!held) return;
 		const share = (clock - held.from) / 1.9;
 		if (share >= 1) return void (held = null);
-		const [up, back] = calm.matches
-			? [1, 0]
-			: [ease((clock - held.from) / 0.8), Math.max(0, (share - 0.72) / 0.28)];
+		const hidden = run.chain.length - points.length;
+		const end = points[held.word - hidden];
+		if (!end) return;
+		const near = calm.matches
+			? 1
+			: ease(share / 0.35) * (1 - Math.max(0, (share - 0.72) / 0.28) ** 2);
 		const fade = Math.min(1, (1 - share) * 4);
-		const points = garland(held.words, (30 + up * 62) * (1 - back ** 2), fade);
 		const from = placeFor(run.charms.indexOf('kite'));
-		const end = points.at(-1)!;
-		const rest = { x: end.x + (view.tall ? 96 : 130), y: end.y + 52 };
-		const [x, y] = [from.x + (rest.x - from.x) * up, from.y + (rest.y - from.y) * up];
+		const rest = { x: end.x + (view.tall ? 70 : 90), y: end.y + 100 };
+		const [x, y] = [from.x + (rest.x - from.x) * near, from.y + (rest.y - from.y) * near];
 		context.globalAlpha = fade;
+		// A ring around each knot it holds.
+		context.strokeStyle = CREAM;
+		context.lineWidth = 4;
+		for (const point of points.slice(0, held.word - hidden + 1)) {
+			context.beginPath();
+			context.arc(point.x, point.y, 13, 0, 7);
+			context.stroke();
+		}
 		context.strokeStyle = INK;
 		context.lineWidth = 3;
 		context.beginPath();
@@ -990,18 +1002,26 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		if (event.type === 'turned' && guest)
 			going.push({ is: 'guest', guest, place: placeOf(guest), from: clock, lasts: 1.1 });
 		if (event.type === 'broke') {
-			// The kite catches the first of the links that can be seen, and the others fall.
+			// The words the kite saved stay on the thread, the new one follows them, and the others fall.
 			const seen = before.chain.slice(view.tall ? -4 : -6);
-			const saved = event.kept ? Math.ceil(seen.length / 3) : 0;
-			fallen = { words: seen.slice(saved), from: clock, after: saved };
-			if (saved) held = { words: seen.slice(0, saved), from: clock };
+			const saved = event.kept ? run.chain.length - 1 : 0;
+			const stay = Math.min(saved, seen.length - 1);
+			fallen = { words: seen.slice(stay), from: clock, after: stay };
+			held = saved ? { word: saved - 1, from: clock } : null;
 			going.push({
 				is: 'mark',
 				mark: event.kept
 					? `The kite kept ${event.kept} of ${event.links}`
 					: `Chain of ${event.links} ended`,
 				// Beside the kite, if it caught any, and not over the links it holds.
-				x: (view.tall ? 210 : 260) + (saved ? 290 : 0),
+				x: saved
+					? Math.min(
+							view.width - 185,
+							(view.tall ? 74 + 290 : 110 + 310) + (stay - 1) * (view.tall ? 128 : 138)
+						)
+					: view.tall
+						? 210
+						: 260,
 				y: view.top + (saved ? 215 : 150),
 				from: clock,
 				lasts: 1.4
@@ -1254,8 +1274,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				if (share < 1) garland(fallen.words, share ** 2 * 260, 1 - share, { after: fallen.after });
 				else fallen = null;
 			}
-			kite(run);
-			garland(run.chain, 0, 1, { toward });
+			kite(run, garland(run.chain, 0, 1, { toward }));
 			// Whatever floats up goes behind the words still to be typed.
 			marks(false);
 			marks(true);
