@@ -153,6 +153,7 @@ test('what a menu word means comes up on hover, on focus and when held', async (
 	if (isMobile) {
 		await endless.dispatchEvent('pointerdown', { pointerType: 'touch' });
 		await expect(tip).toContainText('until the granary is empty');
+		await expect(tip).toBeInViewport({ ratio: 1 });
 		await endless.dispatchEvent('pointerup', { pointerType: 'touch' });
 		await endless.dispatchEvent('click');
 		await expect(heading(page), 'letting go chooses nothing').toBeVisible();

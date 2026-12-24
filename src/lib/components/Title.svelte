@@ -188,7 +188,8 @@
 		nav :global(.about) {
 			position: static;
 		}
-		nav :global(.tip) {
+		/* Named closely enough to win over the place the tooltip gives itself. */
+		nav :global(.about .tip.cut) {
 			inset: calc(100% + 0.5rem) 0 auto;
 			width: auto;
 			max-width: none;

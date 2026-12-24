@@ -16,6 +16,7 @@
 	}
 	const { text, name, now, brief = false, side = 'above', children }: Props = $props();
 	const id = $props.id();
+	let place: HTMLElement;
 
 	let open = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,7 +54,8 @@
 	}
 	/** Escape puts the words away first. Pressed again, it does what it does on the page. */
 	function key(event: KeyboardEvent) {
-		if (!open) return;
+		// On a screen that's going dark it has no say anymore.
+		if (!open || place.closest('[inert]')) return;
 		if (event.key === 'Escape') event.stopPropagation();
 		else if (!brief) return;
 		close();
@@ -65,6 +67,7 @@
 
 <!-- It only listens in on the control inside, which is what gets pressed and focused. -->
 <span
+	bind:this={place}
 	class={['about', side]}
 	role="presentation"
 	onpointerenter={(event) => {

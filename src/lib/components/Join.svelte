@@ -11,6 +11,9 @@
 
 	// Changing a name needs no bot check: whoever does it has passed one.
 	let here = true;
+	/** The screen goes dark for a moment after it's left, and is over by then. */
+	const turn = session.turn;
+	const stays = () => here && session.turn === turn;
 	onMount(() => {
 		const stop = known ? undefined : board.expect();
 		return () => {
@@ -22,10 +25,10 @@
 	// Whoever left before the answer came stays where they went.
 	async function join(event: SubmitEvent) {
 		event.preventDefault();
-		if ((await (known ? board.rename(name) : board.join(name))) && here) session.joined();
+		if ((await (known ? board.rename(name) : board.join(name))) && stays()) session.joined();
 	}
 	async function enter() {
-		if ((await board.enter()) && here) session.joined();
+		if ((await board.enter()) && stays()) session.joined();
 	}
 </script>
 
