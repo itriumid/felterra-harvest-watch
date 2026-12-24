@@ -876,7 +876,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			// The words the kite saved stay on the thread, the new one follows them, and the others fall.
 			const seen = before.chain.slice(view.tall ? -4 : -6);
 			const saved = event.kept ? run.chain.length - 1 : 0;
-			const stay = Math.min(saved, seen.length - 1);
+			// In a long chain the first words were out of sight, and come back as all the others fall.
+			const hidden = before.chain.length - seen.length;
+			const stay = Math.max(0, saved - hidden);
+			const grip = Math.min(saved, view.tall ? 3 : 5) - 1; // where the kite holds on
 			fallen = { words: seen.slice(stay), from: clock, after: stay };
 			held = saved ? { word: saved - 1, from: clock } : null;
 			going.push({
@@ -888,7 +891,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				x: saved
 					? Math.min(
 							view.width - 185,
-							(view.tall ? 74 + 290 : 110 + 310) + (stay - 1) * (view.tall ? 128 : 138)
+							(view.tall ? 74 + 290 : 110 + 310) + grip * (view.tall ? 128 : 138)
 						)
 					: view.tall
 						? 210
