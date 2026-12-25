@@ -386,7 +386,7 @@ test('screens come and go with the village, and nobody waits for them', async ({
 	await expect(panel(page)).toHaveCount(0);
 });
 
-test('the lamp goes to the wiki and back with the browser too', async ({ page }) => {
+test('the way to the wiki and back works with the browser too', async ({ page }) => {
 	await open(page);
 	await page.getByRole('link', { name: 'wiki' }).click();
 	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();

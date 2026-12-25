@@ -1,6 +1,7 @@
 <!-- The menu is the village itself: every place has its name at its foot. A name is a word, like everything
      else here: type it, tap it, or walk to it. -->
 <script lang="ts">
+	import { door } from '#lib/door.js';
 	import { focused } from '#lib/focus.js';
 	import { resolve } from '$app/paths';
 	import { SWARM_EVERY } from '#lib/game/rules.js';
@@ -42,6 +43,12 @@
 	);
 	const aside = (x: number) => Math.max(ROOM, Math.min(width - ROOM, x)) - x;
 
+	/** The way into the library starts at its door, a little above its name. */
+	function mark(menu: HTMLElement) {
+		if (!signs) return;
+		const { left, top } = menu.getBoundingClientRect();
+		door.stands(left + signs.wiki.x, top + signs.wiki.y - 60);
+	}
 	/** The paths on the map go around the names, so it's told how much room each one takes. */
 	function hang(menu: HTMLElement) {
 		if (!signs) return;
@@ -77,6 +84,7 @@
 			aria-label="Menu"
 			bind:clientWidth={width}
 			{@attach hang}
+			{@attach mark}
 			in:follows|global
 			out:follows|global
 		>

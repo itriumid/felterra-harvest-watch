@@ -1,5 +1,5 @@
-<!-- Everything in the game, explained. Chapters at the side, and a wall of carved panels in each: choosing
-     one opens it beside the others. -->
+<!-- The village's library: everything in the game, explained. The chapters are on the shelf at the side, and
+     each has a pile of palm leaf books, tied between their covers. Choosing one hangs up its leaves. -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
@@ -70,31 +70,28 @@
 				<h2 id="{chapter.id}-name">{chapter.name}</h2>
 				<p class="intro">{chapter.about}</p>
 				<div class="wall">
-					<div class="tiles">
+					<div class="pile">
 						{#each chapter.entries as entry (entry.id)}
 							<button
 								type="button"
-								class={['cut', 'tile', { pictured: entry.charm || entry.guest }]}
+								class="bundle"
 								aria-expanded={opened[chapter.id] === entry.id}
 								aria-controls="about-{entry.id}"
 								onclick={() => open(chapter, entry.id)}
 							>
-								{#if entry.charm || entry.guest}
-									<Picture charm={entry.charm} guest={entry.guest} />
-								{/if}
 								{entry.name}
 							</button>
 						{/each}
 					</div>
 					{#each chapter.entries as entry (entry.id)}
-						<article id="about-{entry.id}" class="cut" hidden={opened[chapter.id] !== entry.id}>
+						<article id="about-{entry.id}" hidden={opened[chapter.id] !== entry.id}>
+							<h3 class="leaf">{entry.name}</h3>
 							{#if entry.charm || entry.guest}
-								<div class="large"><Picture charm={entry.charm} guest={entry.guest} /></div>
+								<div class="leaf"><Picture charm={entry.charm} guest={entry.guest} /></div>
 							{/if}
-							<h3>{entry.name}</h3>
-							{#each entry.says as text (text)}<p>{text}</p>{/each}
+							{#each entry.says as text (text)}<p class="leaf">{text}</p>{/each}
 							{#if entry.facts}
-								<dl>
+								<dl class="leaf">
 									{#each entry.facts as [name, value] (name)}
 										<dt>{name}</dt>
 										<dd>{value}</dd>
@@ -110,16 +107,19 @@
 </div>
 
 <style>
+	/* The walls are wood, with the lamp behind whoever reads. They stay while the books go by. */
 	.wiki {
 		grid-row: 1 / -1;
 		overflow-y: auto;
 		scroll-behavior: smooth;
-		scrollbar-color: var(--bark) #fbdc9c;
+		scrollbar-color: #6b4334 #241210;
 		display: grid;
-		grid-template-columns: 16rem minmax(0, 1fr);
+		grid-template-columns: 15.5rem minmax(0, 1fr);
 		align-items: start;
-		color: var(--ink);
-		background: #fbdc9c;
+		color: var(--cream);
+		background:
+			repeating-linear-gradient(90deg, #0000 0 5.9rem, #1d100e38 0 6.1rem),
+			radial-gradient(circle at 56% 26%, #8f4f30, #7c4229 24%, #5f2e20 56%, #41201a 86%, #241210);
 	}
 	header {
 		position: sticky;
@@ -128,23 +128,21 @@
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column;
-		gap: 1.5rem;
-		padding: 2rem 1.25rem 1.5rem max(1.25rem, env(safe-area-inset-left));
-		background: var(--ink);
-		color: var(--cream);
-		/* The stage's red hem, hung on its side. */
-		border-right: 10px solid #7c1f2a;
+		gap: 1.2rem;
+		padding: 2rem 1rem 1.3rem max(1.4rem, env(safe-area-inset-left));
+		background: #241210e0;
 	}
 	h1 {
-		font: 400 1.9rem/1.1 var(--carved);
+		font: 400 1.75rem/1.1 var(--carved);
 	}
 	nav {
 		display: grid;
-		gap: 0.15rem;
-		margin-inline: -0.7rem;
+		gap: 0.2rem;
 	}
+	/* Each chapter lies on a shelf board. */
 	nav a {
-		padding: 0.5rem 0.7rem;
+		padding: 0.6rem 0.8rem 0.5rem;
+		border-bottom: 9px solid var(--ink);
 		color: inherit;
 		font-weight: 600;
 		font-size: 1.0625rem;
@@ -165,11 +163,29 @@
 		margin-top: auto;
 		text-align: center;
 		text-decoration: none;
-		padding-inline: 1rem;
+		padding-inline: 0.8rem;
 	}
 	main {
 		width: min(66rem, 100%);
-		padding: 1rem clamp(1rem, 4vw, 3.5rem) 5rem;
+		padding: 0 clamp(1rem, 4vw, 3.5rem) 5rem;
+	}
+	/* On the way in the shelf slides along its wall, and the books settle after it. */
+	:global([data-trip='inside']:active-view-transition) header {
+		animation: slide 0.5s 0.12s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+	}
+	:global([data-trip='inside']:active-view-transition) main {
+		animation: settle 0.4s 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+	}
+	@keyframes slide {
+		from {
+			transform: translateX(-100%);
+		}
+	}
+	@keyframes settle {
+		from {
+			transform: translateY(1.6rem);
+			opacity: 0;
+		}
 	}
 	section {
 		padding-top: 2.5rem;
@@ -186,92 +202,141 @@
 	}
 	.wall {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 0.6rem;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+		gap: 1.6rem;
 		align-items: start;
 	}
-	.tiles {
+	.pile {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-		gap: 0.6rem;
+		gap: 0.3rem;
 	}
-	.tile {
-		min-height: 5.5rem;
-		padding: 0.8rem;
+	/* A closed book: two wooden covers with the leaves between them, tied with two cords. */
+	.bundle {
+		--wood: #6f412e;
+		--edge: #4d2c20;
+		--cord: #e0a24d;
+		position: relative;
+		min-height: 3.3rem;
+		padding: 0.45rem 3.4rem 1.15rem;
+		color: var(--cream);
 		font-weight: 650;
 		font-size: 1.0625rem;
 		line-height: 1.25;
+		background:
+			linear-gradient(to top, var(--edge) 0 5px, #0000 0 15px, var(--wood) 0),
+			repeating-linear-gradient(#f7e2ae 0 2px, #a97d4c 0 3px);
+		transition: translate 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 	}
-	.pictured {
-		display: grid;
-		gap: 0.6rem;
-		align-content: start;
-		justify-items: stretch;
+	.bundle::before,
+	.bundle::after {
+		content: '';
+		position: absolute;
+		inset-block: -2px;
+		left: 2.1rem;
+		width: 5px;
+		background: var(--cord);
 	}
-	.tile :global(canvas) {
-		width: 100%;
-		aspect-ratio: 1.15;
+	.bundle::after {
+		left: auto;
+		right: 2.1rem;
 	}
-	.tile:is(:hover, :focus-visible, [aria-expanded='true']) {
-		--face: var(--gold);
+	.bundle:is(:hover, :focus-visible) {
+		translate: 0.4rem 0;
+	}
+	/* The one that's open is pulled out of the pile. */
+	.bundle[aria-expanded='true'] {
+		--wood: var(--gold);
+		--edge: #b8791f;
+		--cord: #7c1f2a;
 		color: var(--ink);
+		translate: 1rem 0;
 	}
+	/* Its leaves hang from the same two cords, one under the other. */
 	article {
-		--step: 8px;
+		--cords: 2.1rem;
 		position: sticky;
 		top: 1.5rem;
-		padding: 1.9rem 2rem 2.1rem;
-	}
-	/* What's opened lights up: its picture from the middle, then its words. */
-	.large {
-		animation: open 0.22s cubic-bezier(0.3, 0.7, 0.4, 1);
-	}
-	.large ~ * {
-		animation: fade-in 0.16s 0.06s backwards;
-	}
-	@keyframes open {
-		from {
-			clip-path: circle(8% at 50% 45%);
-			filter: brightness(1.15);
-		}
-		to {
-			clip-path: circle(75% at 50% 45%);
-		}
+		isolation: isolate;
+		display: grid;
+		gap: 0.5rem;
+		color: var(--ink);
 	}
 	article[hidden] {
 		display: none;
 	}
-	.large :global(canvas) {
-		width: 100%;
-		height: clamp(8rem, 26vh, 13rem);
-		margin-bottom: 1.2rem;
+	article::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: 0.5rem var(--cords);
+		border-inline: 5px solid #e0a24d;
+	}
+	.leaf {
+		position: relative;
+		padding: 0.75rem 3.9rem 0.85rem;
+		font-size: 1.0625rem;
+		font-weight: 500;
+		line-height: 1.5;
+		text-wrap: pretty;
+		background:
+			repeating-linear-gradient(#0000 0 9px, #c9964a1f 0 10px),
+			linear-gradient(90deg, #e9c67f, #f8e3b0 9% 91%, #e9c67f);
+		animation: unfold 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+	}
+	.leaf:nth-child(2) {
+		animation-delay: 0.03s;
+	}
+	.leaf:nth-child(n + 3) {
+		animation-delay: 0.06s;
+	}
+	.leaf:nth-child(n + 4) {
+		animation-delay: 0.09s;
+	}
+	@keyframes unfold {
+		from {
+			transform: translateY(-70%);
+			opacity: 0;
+		}
+	}
+	/* The holes the cords go through. */
+	.leaf::before,
+	.leaf::after {
+		content: '';
+		position: absolute;
+		top: calc(50% - 7px);
+		left: calc(var(--cords) - 4.5px);
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #2a1510;
+	}
+	.leaf::after {
+		left: auto;
+		right: calc(var(--cords) - 4.5px);
 	}
 	h3 {
-		font: 400 1.75rem/1.15 var(--carved);
-		color: var(--gold);
-		margin-bottom: 0.7rem;
+		font-family: var(--carved);
 	}
-	article p {
-		font-size: 1.0625rem;
-		line-height: 1.55;
-		text-wrap: pretty;
+	h3.leaf {
+		font-size: 1.6rem;
+		font-weight: 400;
+		line-height: 1.15;
 	}
-	article p + p {
-		margin-top: 0.8rem;
+	.leaf :global(canvas) {
+		display: block;
+		width: 100%;
+		height: clamp(8rem, 24vh, 11rem);
 	}
 	dl {
 		display: grid;
 		grid-template-columns: auto 1fr;
-		gap: 0.4rem 1.2rem;
-		margin-top: 1.2rem;
-		padding-top: 1rem;
-		border-top: 1.5px solid #a07d68;
+		gap: 0.3rem 1.1rem;
 	}
 	dt {
-		color: var(--lamp);
+		color: #6b3a08;
 	}
 	dd {
-		font-weight: 650;
+		font-weight: 700;
 	}
 	@media (max-width: 56rem) {
 		.wiki {
@@ -280,40 +345,32 @@
 		header {
 			position: static;
 			height: auto;
-			gap: 1rem;
 			padding-block: 1.25rem;
-			border-right: 0;
-			border-bottom: 10px solid #7c1f2a;
 		}
 		nav {
 			grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+			column-gap: 0.6rem;
 		}
 		/* Nothing is being read yet while the list is in view. */
 		nav a[aria-current] {
 			background: none;
 			color: inherit;
 		}
-		nav a {
-			padding-block: 0.65rem;
-		}
 	}
 	/* One under the other, with what's open first, where it can be seen changing. */
 	@media (max-width: 48rem) {
 		.wall {
 			grid-template-columns: minmax(0, 1fr);
+			gap: 1rem;
 		}
 		article {
+			--cords: 1.1rem;
 			position: relative;
 			top: 0;
 			grid-row: 1;
-			padding: 1.5rem 1.4rem 1.7rem;
 		}
-		.tiles {
-			grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
-		}
-		.tile {
-			min-height: 3.5rem;
-			padding: 0.65rem;
+		.leaf {
+			padding-inline: 2.5rem;
 			font-size: 1rem;
 		}
 	}
@@ -321,8 +378,13 @@
 		.wiki {
 			scroll-behavior: auto;
 		}
-		.large {
-			animation: none;
+		.leaf,
+		header,
+		main {
+			animation: none !important;
+		}
+		.bundle {
+			transition: none;
 		}
 	}
 </style>
