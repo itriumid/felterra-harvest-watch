@@ -240,6 +240,18 @@ test('the wiki opens from the menu, and leads back', async ({ page, isMobile }) 
 	await expect(heading(page)).toBeVisible();
 });
 
+test('the book that is open shows when the keyboard is on it', async ({ page }) => {
+	await page.goto('/harvest-watch/wiki');
+	const book = page.locator('.bundle').first();
+	await book.focus();
+	if ((await book.getAttribute('aria-expanded')) !== 'true') await page.keyboard.press('Enter');
+	await expect(book).toHaveAttribute('aria-expanded', 'true');
+	await page.keyboard.press('Shift+Tab');
+	await book.focus();
+	// Cream on the dark wall, and not the book's own dark ink.
+	await expect(book).toHaveCSS('outline-color', 'rgb(255, 243, 220)');
+});
+
 test('the wiki meets level AA', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/harvest-watch/wiki#swarm');

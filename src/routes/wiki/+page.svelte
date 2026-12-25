@@ -243,6 +243,10 @@
 	.bundle:is(:hover, :focus-visible) {
 		translate: 0.4rem 0;
 	}
+	/* Around the open one, too: its own letters are as dark as the wall. */
+	.bundle:focus-visible {
+		outline-color: var(--cream);
+	}
 	/* The one that's open is pulled out of the pile. */
 	.bundle[aria-expanded='true'] {
 		--wood: var(--gold);
