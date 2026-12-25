@@ -4,7 +4,7 @@
 import { back, cat, deal, isBent, stand, type Look, type Pose, type Tools } from './cats.ts';
 import { INK, listener, pen, sack, type Drawing, type Listener } from './puppets.ts';
 import { clamp, lerp, placed, type Point, type View } from './view.ts';
-import { horizonOf, layoutOf, nodeAt, roadsOf, signAt, type Standing } from './village.ts';
+import { horizonOf, hung, layoutOf, nodeAt, roadsOf, signAt, type Standing } from './village.ts';
 
 const { sin, max, min, abs, PI, floor, ceil, hypot, random } = Math;
 const between = (low: number, high: number) => low + random() * (high - low);
@@ -235,7 +235,7 @@ function placesAt(view: View, node: string): Place[] {
 }
 /** Moves everyone in, and again whenever the size of the stage or the names on it change. */
 function settle(view: View) {
-	const key = [view.width, view.height, JSON.stringify(signAt('board') ?? 0)].join();
+	const key = [view.width, view.height, hung].join();
 	if (key === settledFor) return;
 	settledFor = key;
 	const nodes = [...new Set(roadsOf(view).flatMap(({ from, to }) => [from, to]))].filter(

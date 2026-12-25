@@ -424,7 +424,7 @@ function overlook(
 		context.globalAlpha = land * evening;
 		if (land && evening) lay(context, view, lens, true);
 		context.globalAlpha = 1;
-		if (flat) river(context, clock);
+		if (flat) river(context, view, clock);
 		weave(context, view);
 		const tint = mix(mix(colors[3], colors[4], 0.6), INK, 0.62);
 		const everyone = [

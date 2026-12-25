@@ -6,7 +6,7 @@ import { seeded } from './nights.ts';
 import { CHARMS, type Charm } from './rules.ts';
 import { momentOf, turned, type Trip } from './trips.ts';
 import { viewOf } from './view.ts';
-import { layoutOf } from './village.ts';
+import { hang, layoutOf, nodeAt } from './village.ts';
 
 const SIZES = {
 	'a computer': viewOf(1440, 810, 1),
@@ -61,6 +61,25 @@ test('a trip that turns around goes on from where it is', () => {
 	const again = turned(back, 10.25, 0.6);
 	assert.closeTo(momentOf(again, 10.25), 0.125, 1e-9);
 	assert.closeTo(momentOf(again, 10.25 + 0.6 * 0.875), 1, 1e-9);
+});
+
+test("a new name on the map moves the cats' places out of its way", () => {
+	const view = SIZES['a computer'];
+	const boxAt = (spot: string) => {
+		const [x, y] = nodeAt(view, spot);
+		return { left: x - 70, right: x + 70, top: y, bottom: y + 50 };
+	};
+	const board = boxAt('board');
+	hang({ board });
+	live(view, 1 / 60, 0);
+	// The first finished run brings the records.
+	const records = boxAt('records');
+	hang({ board, records });
+	live(view, 1 / 60, 0);
+	const beside = watch().places.filter(({ node }) => node === 'records');
+	assert.isNotEmpty(beside);
+	for (const { x } of beside) assert.isTrue(x < records.left || x > records.right, `${x}`);
+	hang({});
 });
 
 test('the cats walk without a jump, and nobody stays where they are for good', () => {

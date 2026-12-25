@@ -206,9 +206,12 @@ let roadsFor = '';
 export function hang(boxes: Partial<Record<Spot, Box>>) {
 	if (JSON.stringify(boxes) === JSON.stringify(signs)) return;
 	signs = boxes;
+	hung++;
 	roadsFor = '';
 	drawn.clear();
 }
+/** How often the names have moved. Whatever goes around them is out of date after that. */
+export let hung = 0;
 export const signAt = (node: string) => signs[(node === 'hub' ? 'play' : node) as Spot];
 
 /** Where a road ends: at the foot of a place, so whoever stands there is above its name. The stage's is passed below. */
@@ -275,11 +278,15 @@ export function roadsOf(view: View): Road[] {
 
 // ---- The land.
 
-/** The land without what stands on it, drawn once for each size of the stage. */
-const drawn = new Map<string, OffscreenCanvas>();
-/** Where the river catches the light. */
-let ripples: Point[][] = [];
-export function river(context: CanvasRenderingContext2D, time: number) {
+/** The land without what stands on it, and where its river catches the light. */
+interface Ground {
+	land: OffscreenCanvas;
+	ripples: Point[][];
+}
+/** Drawn once for each size of the stage. */
+const drawn = new Map<string, Ground>();
+export function river(context: CanvasRenderingContext2D, view: View, time: number) {
+	const { ripples } = ground(view);
 	context.strokeStyle = mix(DAY[2], DAY[3], 0.35);
 	context.lineCap = 'round';
 	ripples.forEach((points, index) => {
@@ -309,16 +316,17 @@ function dusk(day: OffscreenCanvas) {
 	paint.fillRect(0, 0, day.width, day.height);
 	return night;
 }
-function ground(view: View, evening = false): OffscreenCanvas {
+function ground(view: View, evening = false): Ground {
 	const key = [view.width, view.height, view.scale, evening].join();
 	const before = drawn.get(key);
 	if (before) return before;
 	if (drawn.size > 3) drawn.clear();
-	const made = evening ? dusk(ground(view)) : survey(view);
+	const day = evening ? ground(view) : survey(view);
+	const made = evening ? { ...day, land: dusk(day.land) } : day;
 	drawn.set(key, made);
 	return made;
 }
-function survey(view: View) {
+function survey(view: View): Ground {
 	const { width, bottom, tall, scale } = view;
 	const layout = layoutOf(view);
 	const far = horizonOf(view);
@@ -356,7 +364,7 @@ function survey(view: View) {
 
 	const light = mix(DAY[1], DAY[0], 0.3);
 	for (const terrace of layout.terraces) terraced(paint, view, terrace, near, light);
-	stream(paint, view, light);
+	const ripples = stream(paint, view, light);
 	// Paths are rows of small holes, the way leather is worked.
 	for (const road of roadsOf(view))
 		for (const [x, y] of evenly(road.points, tall ? 21 : 16)) {
@@ -378,7 +386,7 @@ function survey(view: View) {
 	paint.fillRect(-46, -15, 92, 30);
 	paint.fillStyle = mix(DAY[3], DAY[2], 0.6);
 	for (let plank = -40; plank < 40; plank += 10) paint.fillRect(plank, -10, 6, 20);
-	return canvas;
+	return { land: canvas, ripples };
 }
 /** Every step of the hill has its own edge and its own row of rice. */
 function terraced(
@@ -419,7 +427,7 @@ function terraced(
 		paint.stroke();
 	}
 }
-/** The river is cut out, so it's as bright as the lamp. */
+/** The river is cut out, so it's as bright as the lamp. Says where it catches the light. */
 function stream(paint: Drawing, view: View, light: string) {
 	const { river, banks } = layoutOf(view);
 	const middle = along(
@@ -446,11 +454,12 @@ function stream(paint: Drawing, view: View, light: string) {
 		for (let index = middle.length - 1; index >= 0; index--) paint.lineTo(...side(index, -grown));
 		paint.fill();
 	}
-	ripples = [];
+	const ripples: Point[][] = [];
 	for (let index = 2; index < middle.length - 3; index += 3) {
 		const across = ((index * 7) % 5) / 5 - 0.4;
 		ripples.push([0, 1, 2, 3].map((ahead) => side(min(middle.length - 1, index + ahead), across)));
 	}
+	return ripples;
 }
 
 // ---- The camera, which comes down from the hill.
@@ -486,7 +495,7 @@ export function lay(
 	camera: Camera,
 	evening = false
 ) {
-	const land = ground(view, evening);
+	const { land } = ground(view, evening);
 	const seen = through(view, camera);
 	const { scale } = view;
 	// On whole pixels while it stands still, which is much quicker.
