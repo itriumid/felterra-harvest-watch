@@ -45,6 +45,7 @@ Around it:
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
 - `src/lib/kit.ts`: what each upgrade is doing right now, in words
 - `src/lib/ways.ts`, `lamp.ts`: how a screen moves along with the stage, and how what's said over it lights up
+- `src/lib/pointing.ts`: what's pointed at, with the mouse or the keyboard
 - `src/lib/door.ts`: where the way from the map to the wiki leads
 - `src/lib/share.ts`: sending the picture of a run to friends
 - `src/lib/online.ts`: asking the server for runs, and having them checked

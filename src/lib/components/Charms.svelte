@@ -1,14 +1,14 @@
 <!-- Between two scenes the camera goes back up the hill. The village shows where each upgrade would stand,
      and these cards say what it does. -->
 <script lang="ts">
-	import type { Charm } from '#lib/game/rules.js';
 	import { CHARMS } from '#lib/game/rules.js';
+	import { pointing } from '#lib/pointing.js';
 	import { session } from '#lib/session.svelte.js';
 	import { comes, leaves } from '#lib/ways.js';
 	import Panel from './Panel.svelte';
 	import Word from './Word.svelte';
 
-	const point = (charm: Charm | null) => () => session.want(charm);
+	const wanted = pointing(session.want);
 </script>
 
 <Panel tone="bare" interrupts>
@@ -32,10 +32,7 @@
 							{ taken: session.taken === charm, passed: session.taken && session.taken !== charm }
 						]}
 						onclick={() => session.pick(charm)}
-						onpointerenter={point(charm)}
-						onpointerleave={point(null)}
-						onfocus={point(charm)}
-						onblur={point(null)}
+						{...wanted(charm)}
 					>
 						{#if session.pace === 'keyboard'}
 							<span class="word"><Word word={charm} /></span>

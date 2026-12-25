@@ -3,6 +3,7 @@
 <script lang="ts">
 	import { door } from '#lib/door.js';
 	import { focused } from '#lib/focus.js';
+	import { pointing } from '#lib/pointing.js';
 	import { resolve } from '$app/paths';
 	import { SWARM_EVERY } from '#lib/game/rules.js';
 	import { BOSS_EVERY } from '#lib/game/nights.js';
@@ -26,6 +27,7 @@
 		wiki: 'Everything in the game, explained: guests, charms, chains and the board.',
 		records: 'Your own last runs, kept in this browser only.'
 	});
+	const pointed = pointing(session.point);
 	/** The run that was left waits beside the new one, at the little stage. */
 	const spotOf = (word: string) => (word === 'continue' ? 'play' : word) as Spot;
 
@@ -102,10 +104,7 @@
 					style:left="{x}px"
 					style:top="{y}px"
 					style:--shift="{aside(x)}px"
-					onpointerenter={() => session.point(spot)}
-					onpointerleave={() => session.point(null)}
-					onfocusin={() => session.point(spot)}
-					onfocusout={() => session.point(null)}
+					{...pointed(spot)}
 				>
 					{#each words as word (word)}
 						<Tip text={ABOUT[word]}>
