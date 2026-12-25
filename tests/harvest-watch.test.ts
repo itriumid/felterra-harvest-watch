@@ -318,36 +318,41 @@ test('an upgrade says what it does, beside the granary and on the pause screen',
 	await expect(list).toHaveCount(0);
 });
 
-test('the lamp moves from screen to screen, and nobody waits for it', async ({
+test('screens come and go with the village, and nobody waits for them', async ({
 	page,
 	isMobile
 }) => {
 	await page.route('**/api/board*', (route) =>
 		route.fulfill({ json: { night: 1, player: null, rows: [] } })
 	);
+	await passBotCheck(page); // signing in loads it
 	await open(page);
 	// The menu on its way out can't be pressed or read out, and the next screen is there at once.
 	await press(page, 'board', isMobile);
-	await expect(page.locator('.cloth')).toBeVisible();
+	await expect(page.getByRole('heading', { name: "Tonight's best tellers" })).toBeVisible();
 	await expect(page.locator('section.panel:not([inert])')).toHaveCount(1);
 	await expect(panel(page)).toHaveCount(1);
-	// Once lit, the cloth is a light one, and nothing on it is cut off.
+	// What's said over the stage is on a cloth. Once lit it's a light one, and nothing on it is cut off.
+	await press(page, 'Sign in', isMobile);
+	await expect(page.locator('.cloth')).toBeVisible();
+	await expect(page.locator('section.panel:not([inert])')).toHaveCount(1);
 	await expect(page.locator('.lamplit')).toHaveCount(0);
 	const cloth = await page
 		.locator('.cloth')
 		.evaluate((one) => getComputedStyle(one, '::after').backgroundImage);
 	expect(cloth).toContain('rgb(253, 234, 189)');
+	await press(page, 'Not now', isMobile);
 	await press(page, 'Back to the menu', isMobile);
 	await expect(heading(page)).toBeVisible();
 	if (isMobile) return;
-	// A screen that comes back before it's gone is a new one, and not the old one lit again.
+	// A screen that comes back before it's gone is a new one, and not the old one turning around.
 	const same = await page.evaluate(async () => {
 		const shown = () => document.querySelector<HTMLElement>('section.panel:not([inert])')!;
 		const type = (word: string) => {
 			for (const key of word) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 		};
 		const frame = () => new Promise(requestAnimationFrame);
-		// A slow computer could be done going dark before anyone looks, so that waits.
+		// A slow computer could be done pulling it away before anyone looks, so that waits.
 		const { animate } = Element.prototype;
 		const waiting: Animation[] = [];
 		Element.prototype.animate = function (...how) {
@@ -363,12 +368,12 @@ test('the lamp moves from screen to screen, and nobody waits for it', async ({
 		await frame();
 		type('board');
 		await frame();
-		const found = [!!first.querySelector('.cloth'), first.isConnected, first === shown()];
+		const found = [!!first.querySelector('.stand'), first.isConnected, first === shown()];
 		Element.prototype.animate = animate;
 		for (const one of waiting) one.play();
 		return found;
 	});
-	expect(same, 'the first board is still going dark, beside a new one').toEqual([
+	expect(same, 'the first board is still on its way out, beside a new one').toEqual([
 		true,
 		true,
 		false
@@ -812,6 +817,7 @@ test('the board keeps its rows on a phone held sideways', async ({ page }) => {
 	);
 	await open(page);
 	await page.getByRole('button', { name: 'board' }).click();
+	await arrived(page);
 	for (const cell of ['Teller 1', 'Teller 20']) {
 		const row = page.getByRole('cell', { name: cell, exact: true });
 		await row.scrollIntoViewIfNeeded();

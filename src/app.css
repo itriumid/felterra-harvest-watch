@@ -110,6 +110,77 @@ mark {
 [inert] mark {
 	color: inherit;
 }
+/* A list on the notice board: every row is a slat, cut at both ends, and hangs from the one above. */
+.slats {
+	--face: #6b4334;
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0 0.36rem;
+	color: var(--cream);
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+.slats :is(th, td) {
+	position: relative;
+	padding: 0.4rem 0.7rem 0.5rem;
+	background: var(--face);
+	text-align: right;
+}
+.slats th {
+	--face: var(--ink);
+	padding-block: 0.15rem 0.25rem;
+	font-weight: 500;
+	font-size: 0.9375rem;
+}
+.slats :is(th, td):first-child {
+	padding-left: 1.1rem;
+	clip-path: polygon(
+		8px 0,
+		100% 0,
+		100% 100%,
+		8px 100%,
+		8px calc(100% - 4px),
+		4px calc(100% - 4px),
+		4px calc(100% - 8px),
+		0 calc(100% - 8px),
+		0 8px,
+		4px 8px,
+		4px 4px,
+		8px 4px
+	);
+}
+.slats :is(th, td):last-child {
+	padding-right: 1.1rem;
+	clip-path: polygon(
+		0 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 8px) 100%,
+		0 100%
+	);
+}
+.slats :is(th, td):nth-child(2) {
+	overflow-wrap: anywhere;
+}
+.slats tr {
+	transform-origin: 50% -0.3rem;
+}
+.slats .you {
+	--face: var(--gold);
+	color: var(--ink);
+}
+@media (max-width: 40rem) {
+	.slats :is(th, td) {
+		padding-inline: 0.45rem;
+	}
+}
 h2 {
 	font: 400 clamp(1.6rem, 3.6vw, 2.2rem) / 1.15 var(--carved);
 	text-wrap: balance;
