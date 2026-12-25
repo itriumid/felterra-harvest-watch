@@ -573,7 +573,10 @@ function across(scene: Scene, from: Where, to: Where, share: number) {
 /** How far the sheaf goes around its middle, and how small it's painted to make it soft. */
 const SHEAF = 330;
 const SOFT = 132;
-/** Its ears and its stalks. The corners around them are empty, and empty pixels take as long as others. */
+/**
+ * Its ears and its stalks, a little over each other so no line shows between them. The corners around them
+ * are empty, and empty pixels take as long as others.
+ */
 const PARTS = [
 	[-300, -SHEAF, 300, 62],
 	[-124, 60, 124, 290]
@@ -598,7 +601,6 @@ function sweep({ context, view }: Scene, share: number) {
 	sheaves ??= softly();
 	const pace = share < 0.5 ? 0.5 * (share * 2) ** 1.15 : 1 - 0.5 * ((1 - share) * 2) ** 1.15;
 	context.save();
-	context.globalAlpha = 0.93;
 	context.translate(lerp(width + height * 0.75, -height * 0.75, pace), height * 0.62);
 	context.rotate(lerp(0.28, -0.28, share));
 	const large = (height / 560) * 1.35;
