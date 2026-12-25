@@ -60,6 +60,27 @@ export function lastsFor(from: Where, to: Where, calm: boolean) {
 	return to === 'map' ? LASTS[from] * HOME : LASTS[to];
 }
 
+/** The way the stage is on. */
+export interface Trip {
+	from: Where;
+	to: Where;
+	/** When it began, and how many seconds it takes. */
+	at: number;
+	lasts: number;
+	/** It turned around, and is drawn from its end to its beginning. */
+	back: boolean;
+}
+/** Which moment of it to draw, from 0 to 1. */
+export function momentOf({ at, lasts, back }: Trip, clock: number) {
+	const share = clamp((clock - at) / lasts);
+	return back ? 1 - share : share;
+}
+/** The same way back from wherever it is, as if it had been on its way there for a while. */
+export function turned(trip: Trip, clock: number, lasts: number): Trip {
+	const share = clamp((clock - trip.at) / trip.lasts);
+	return { ...trip, at: clock - (1 - share) * lasts, lasts, back: !trip.back };
+}
+
 /** What the village has so far, and what the Elder offers. */
 export interface Gifts {
 	has: readonly Charm[];

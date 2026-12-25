@@ -4,6 +4,7 @@ import { hire, spotOf } from './crew.ts';
 import { live, watch } from './life.ts';
 import { seeded } from './nights.ts';
 import { CHARMS, type Charm } from './rules.ts';
+import { momentOf, turned, type Trip } from './trips.ts';
 import { viewOf } from './view.ts';
 import { layoutOf } from './village.ts';
 
@@ -47,6 +48,19 @@ test('every place and every upgrade is on the stage at any size', () => {
 			assert.isTrue(y > 0 && y < view.height && radius > 0, `${charm} on ${size}`);
 		}
 	}
+});
+
+test('a trip that turns around goes on from where it is', () => {
+	const trip: Trip = { from: 'play', to: 'map', at: 10, lasts: 0.6, back: false };
+	const back = turned(trip, 10.15, 0.8);
+	assert.closeTo(momentOf(trip, 10.15), 0.25, 1e-9);
+	assert.closeTo(momentOf(back, 10.15), 0.25, 1e-9);
+	// A quarter of the way there is a quarter of the way back.
+	assert.closeTo(momentOf(back, 10.25), 0.125, 1e-9);
+	assert.closeTo(momentOf(back, 10.35), 0, 1e-9);
+	const again = turned(back, 10.25, 0.6);
+	assert.closeTo(momentOf(again, 10.25), 0.125, 1e-9);
+	assert.closeTo(momentOf(again, 10.25 + 0.6 * 0.875), 1, 1e-9);
 });
 
 test('the cats walk without a jump, and nobody stays where they are for good', () => {

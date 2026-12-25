@@ -43,7 +43,10 @@ import {
 	land,
 	LANDS,
 	lastsFor,
+	momentOf,
+	turned,
 	type Scene,
+	type Trip,
 	type Where
 } from './trips.ts';
 import { clamp, eased, lerp, placed, travels, viewOf, type View } from './view.ts';
@@ -135,7 +138,10 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 
 	/** Where the stage is, and the way it's on. */
 	let where: Where = 'map';
-	let trip: { from: Where; to: Where; at: number; lasts: number } | null = null;
+	let trip: Trip | null = null;
+	const isNear = (place: Where) => [where, trip?.from, trip?.to].includes(place);
+	/** The last picture of a trip that was left for a third place. It fades while the new one begins. */
+	let left: { picture: OffscreenCanvas; at: number } | null = null;
 	/** The place on the map that was chosen last, and the one that's pointed at. */
 	let aim: Spot = 'play';
 	let pointed: Spot | null = null;
@@ -728,7 +734,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 	const seatFor = (index: number) => seatAt(view, index, bandFrom());
 	const bandFrom = () => {
 		// In the pavilion the Elder's words are there instead.
-		if (where === 'learn') return view.tall ? 0 : view.width * 0.7;
+		if (isNear('learn')) return view.tall ? 0 : view.width * 0.7;
 		return told ? bandEnd(view, told.charms) : 0;
 	};
 
@@ -956,8 +962,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			const who = kind === 'cat' ? 'cat' : figure(kind);
 			sit(context, view, who, { x, y, rim, up, look, clock: scene.clock });
 		}
-		if (where !== 'learn' && trip?.from !== 'learn')
-			players(context, crewOf(run, lightOf(scene.colors)), rim);
+		if (!isNear('learn')) players(context, crewOf(run, lightOf(scene.colors)), rim);
 	}
 
 	function draw(
@@ -981,7 +986,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		going = going.filter((one) => clock - one.from < one.lasts);
 		const time = calm.matches ? 0 : clock;
 		// A lesson isn't on the little stage, so there it's as empty as before.
-		const shown = where === 'learn' || trip?.from === 'learn' ? null : told;
+		const shown = isNear('learn') ? null : told;
 		const crew = hired.looks;
 		const scene: Scene = {
 			context,
@@ -998,13 +1003,13 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			pointed,
 			aim
 		};
-		if (scene.elapsed && [where, trip?.from].some((one) => one === 'map' || one === 'evening'))
-			live(view, scene.elapsed, clock);
-		const share = trip ? clamp((clock - trip.at) / trip.lasts) : 1;
+		if (scene.elapsed && (isNear('map') || isNear('evening'))) live(view, scene.elapsed, clock);
+		const share = trip ? momentOf(trip, clock) : 1;
 		context.setTransform(view.scale, 0, 0, view.scale, 0, 0);
 		if (trip && !calm.matches) {
 			// The notice board comes down hard enough to shake the ground.
-			const since = trip.to === 'board' ? clock - trip.at - trip.lasts * LANDS : -1;
+			const lands = trip.to === 'board' && !trip.back;
+			const since = lands ? clock - trip.at - trip.lasts * LANDS : -1;
 			const shake = since < 0 ? 0 : Math.max(0, 1 - since / 0.22);
 			if (shake) {
 				context.fillStyle = '#140b0b';
@@ -1025,6 +1030,14 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			context.fillStyle = `rgb(20 11 11 / ${(1 - share) * 0.7})`;
 			context.fillRect(0, 0, view.width, view.height);
 		}
+		if (left) {
+			const fades = 1 - (clock - left.at) / 0.18;
+			if (fades > 0) {
+				context.globalAlpha = fades;
+				context.drawImage(left.picture, 0, 0, view.width, view.height);
+				context.globalAlpha = 1;
+			} else left = null;
+		}
 	}
 
 	/** Forgets everything that belonged to a run. */
@@ -1041,13 +1054,25 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		notice,
 		/** Sets off for another place, and says how many seconds that takes. Nobody has to wait for it. */
 		go(to: Where, spot?: Spot) {
+			// The camera of a show doesn't aim at a name on the map.
+			const sameWay = !spot || spot === aim || to === 'play';
 			if (spot) aim = spot;
 			if (to === where) return 0;
 			if (where === 'map') told = null;
 			const lasts = lastsFor(where, to, calm.matches);
-			trip = { from: where, to, at: clock, lasts };
-			where = to;
 			pointed = wanted = taken = null;
+			if (trip && !calm.matches) {
+				if (sameWay && isNear(to)) {
+					// Back to where it came from: the same way, from right here.
+					trip = turned(trip, clock, lasts);
+					where = to;
+					return Math.max(0, trip.at + lasts - clock);
+				}
+				left = { picture: new OffscreenCanvas(canvas.width, canvas.height), at: clock };
+				left.picture.getContext('2d')!.drawImage(canvas, 0, 0);
+			}
+			trip = { from: where, to, at: clock, lasts, back: false };
+			where = to;
 			return lasts;
 		},
 		/** Lights up a place on the map. */
