@@ -16,19 +16,25 @@ interface Spot {
 	scale: number;
 }
 
-/** A pen that draws on the canvas in the puppet's own terms. */
-export function pen(context: Drawing, light: string) {
+/**
+ * A pen that draws on the canvas in the puppet's own terms. An empty light cuts no holes, and a puppet
+ * that isn't held has no rod.
+ */
+export function pen(context: Drawing, light: string, held = true) {
 	const fill = (path: string, color = INK) => {
+		if (!color) return;
 		context.fillStyle = color;
 		context.fill(new Path2D(path));
 	};
 	const line = (path: string, width: number, color = INK) => {
+		if (!color) return;
 		context.strokeStyle = color;
 		context.lineWidth = width;
 		context.lineCap = context.lineJoin = 'round';
 		context.stroke(new Path2D(path));
 	};
 	const dot = (x: number, y: number, radius: number, color = light) => {
+		if (!color) return;
 		context.fillStyle = color;
 		context.beginPath();
 		context.arc(x, y, radius, 0, 7);
@@ -42,6 +48,7 @@ export function pen(context: Drawing, light: string) {
 		angle: number,
 		color = light
 	) => {
+		if (!color) return;
 		const [cos, sin] = [Math.cos(angle * TURN), Math.sin(angle * TURN)];
 		const [px, py] = [-sin * width, cos * width];
 		const [mx, my] = [x + (cos * length) / 2, y + (sin * length) / 2];
@@ -55,7 +62,9 @@ export function pen(context: Drawing, light: string) {
 	const flower = (x: number, y: number, radius: number) => {
 		for (let angle = 0; angle < 360; angle += 60) petal(x, y, radius, radius * 0.3, angle);
 	};
-	const rod = (x: number, y: number) => line(`M${x} ${y}V${y + 900}`, 2.6, '#1d100eaa');
+	const rod = (x: number, y: number) => {
+		if (held) line(`M${x} ${y}V${y + 900}`, 2.6, '#1d100eaa');
+	};
 	/** Draws something swung around a joint. */
 	const joint = (x: number, y: number, angle: number, draw: () => void) => {
 		context.save();
@@ -468,15 +477,16 @@ export function puppet(
 		sway = 0,
 		tilt = 0,
 		light,
-		alpha = 1
-	}: Spot & { sway?: number; tilt?: number; light: string; alpha?: number }
+		alpha = 1,
+		rod = true
+	}: Spot & { sway?: number; tilt?: number; light: string; alpha?: number; rod?: boolean }
 ) {
 	context.save();
 	context.translate(x, y);
 	context.rotate(tilt);
 	context.scale(scale, scale);
 	context.globalAlpha = alpha;
-	DRAW[kind](pen(context, light), sway, light);
+	DRAW[kind](pen(context, light, rod), sway, light);
 	context.restore();
 }
 

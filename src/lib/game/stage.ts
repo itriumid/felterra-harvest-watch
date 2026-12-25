@@ -283,6 +283,9 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		const push = pushed.get(guest.id);
 		const share = (guest.at + (push ? push.by * (1 - eased((clock - push.from) / 0.7)) : 0)) / FAR;
 		const still = calm.matches ? 0 : 1;
+		const since = clock - bornAt(guest.id);
+		// Whoever is carried to the cloth holds still until they're there, and then walks at their own pace.
+		const walked = Math.max(0, since - (guest.kind === 'rhino' ? 0 : COMES));
 		const bob =
 			guest.kind === 'crow'
 				? Math.sin(clock * 2.6 + guest.id) * 7
@@ -291,7 +294,6 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		// walk in from outside first.
 		let edge = width + 40;
 		if (guest.kind === 'rhino') {
-			const since = clock - bornAt(guest.id);
 			const inside = calm.matches ? 1 : eased(since / 1.6);
 			edge -= inside * (40 + SIZE.rhino * size * (view.tall ? 130 : 175));
 		}
@@ -303,7 +305,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			y: level + bob * still,
 			level, // without the bobbing, so words hold still to be read
 			scale: SIZE[guest.kind] * size,
-			sway: (clock * 3 + guest.id * 1.7) * still,
+			sway: walked * (3 + (guest.id % 5) * 0.12) * still,
 			tilt: guest.kind === 'crow' ? Math.sin(clock * 1.4 + guest.id) * 0.06 * still : 0
 		};
 	}
