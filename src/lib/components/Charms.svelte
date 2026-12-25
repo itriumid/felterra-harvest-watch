@@ -47,8 +47,13 @@
 </Panel>
 
 <style>
+	/* It scrolls where the stage is too low for all three cards. */
 	.offers {
-		min-height: 100%;
+		position: absolute;
+		inset: 0;
+		overflow-x: clip;
+		overflow-y: auto;
+		scrollbar-width: none;
 		display: grid;
 		grid-template-rows: auto 1fr;
 		justify-items: center;
@@ -160,6 +165,12 @@
 		}
 		h2 span {
 			display: none;
+		}
+	}
+	/* Beside each other on a phone held sideways, so the village stays in sight. */
+	@media (max-height: 30rem) and (min-width: 34rem) {
+		.cards {
+			grid-template-columns: repeat(3, 1fr);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

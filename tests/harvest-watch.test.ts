@@ -551,6 +551,25 @@ test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
 	await expect(panel(page)).toHaveCount(0);
 });
 
+test('every upgrade can be read on a small stage', async ({ page }) => {
+	for (const [width, height] of [
+		[568, 320],
+		[320, 400]
+	]) {
+		await page.setViewportSize({ width, height });
+		await open(page, '?seed=1&auto=40&from=99999&charm');
+		await expect(page.locator('.offer')).toHaveCount(3);
+		await arrived(page);
+		for (const card of await page.locator('.offer').all()) {
+			await card.evaluate((one) => one.scrollIntoView({ block: 'nearest' }));
+			// Browsers scroll by whole pixels, so an edge may be off by a part of one.
+			const { y, height: high } = (await card.boundingBox())!;
+			expect(y, `${width} by ${height}`).toBeGreaterThan(-1);
+			expect(y + high, `${width} by ${height}`).toBeLessThan(height + 1);
+		}
+	}
+});
+
 test('a finished run is kept, and shown in the records', async ({ page, isMobile }) => {
 	await open(page, '?seed=1&night=1&auto=60&from=99999');
 	await expect(page.getByText('Longest chain')).toBeVisible();
