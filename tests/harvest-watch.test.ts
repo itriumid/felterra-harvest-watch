@@ -38,6 +38,23 @@ async function open(page: Page, query = '?seed=1&night=1') {
 		.not.toBe(300);
 }
 
+/** Gives the page another size, and waits until the stage has it too: the names on the map go by the stage. */
+async function resize(page: Page, width: number, height: number) {
+	await page.setViewportSize({ width, height });
+	await expect
+		.poll(() =>
+			page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
+				const density = Math.min(2, devicePixelRatio);
+				return [
+					document.documentElement.clientWidth,
+					one.width - Math.round(one.clientWidth * density),
+					one.height - Math.round(one.clientHeight * density)
+				];
+			})
+		)
+		.toEqual([width, 0, 0]);
+}
+
 /** Types on whichever keyboard this device plays with. */
 async function say(page: Page, word: string, phone: boolean) {
 	for (const letter of word)
@@ -714,8 +731,7 @@ test('nothing spills out of the page at any size', async ({ page }) => {
 		[820, 1180],
 		[1440, 810]
 	]) {
-		await page.setViewportSize({ width, height });
-		await page.waitForTimeout(100);
+		await resize(page, width, height);
 		const spill = await panel(page).evaluate((one) => [
 			one.scrollHeight - one.clientHeight,
 			document.documentElement.scrollWidth - innerWidth
@@ -741,8 +757,7 @@ test('every name on the map has room of its own', async ({ page }) => {
 		[820, 1180],
 		[1440, 810]
 	]) {
-		await page.setViewportSize({ width, height });
-		await page.waitForTimeout(100);
+		await resize(page, width, height);
 		await arrived(page);
 		await expect(names).toHaveCount(7);
 		const boxes = await names.evaluateAll((all) =>
