@@ -103,6 +103,26 @@ test('the menu asks the server for a run', async ({ page }) => {
 	expect((await answer).status()).toBe(201);
 });
 
+test('the stage sets off at once, however long the server takes to hand out a run', async ({
+	page
+}) => {
+	let answer = () => {};
+	const asked = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/runs', async (route) => {
+		await asked;
+		await route.fulfill({ json: await handOut(minutesAgo(1)) });
+	});
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'play' }).click();
+	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toHaveCount(0, {
+		timeout: 900
+	});
+	await expect(page.getByRole('navigation', { name: 'Menu' })).toHaveCount(0);
+	answer();
+	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
+	await gone(page, 0);
+});
+
 for (const [name, answers] of [
 	['a run from the server is checked at the end', true],
 	['a run without the server can still be played', false]

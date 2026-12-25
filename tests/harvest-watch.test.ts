@@ -44,6 +44,26 @@ async function say(page: Page, word: string, phone: boolean) {
 		if (phone) await page.getByRole('button', { name: letter, exact: true }).tap();
 		else await page.keyboard.press(letter);
 }
+/** How red the sky is, above everything that stands in the village. An empty stage has nothing there. */
+const sky = (page: Page) =>
+	page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
+		const above = one.getContext('2d')!.getImageData(one.width / 2, one.height / 10, 1, 1);
+		return above.data[0];
+	});
+/** Waits until everything on the way to its place has arrived. */
+const arrived = (page: Page) =>
+	expect
+		.poll(() =>
+			page
+				.locator('section.panel')
+				.evaluateAll(
+					(panels) =>
+						panels
+							.flatMap((one) => one.getAnimations({ subtree: true }))
+							.filter((one) => one.effect!.getComputedTiming().endTime !== Infinity).length
+				)
+		)
+		.toBe(0);
 const press = (page: Page, name: string, phone: boolean) => {
 	const button = page.getByRole('button', { name });
 	return phone ? button.tap() : button.click();
@@ -122,12 +142,7 @@ test('the game starts before its typefaces arrive', async ({ page }) => {
 	await page.route(/\.woff2?$/, () => {}); // never answered
 	await page.goto('/harvest-watch?seed=1&night=1', { waitUntil: 'commit' });
 	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
-	const sky = () =>
-		page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
-			const middle = one.getContext('2d')!.getImageData(one.width / 2, one.height / 4, 1, 1);
-			return middle.data[0];
-		});
-	await expect.poll(sky).toBeGreaterThan(200);
+	await expect.poll(() => sky(page)).toBeGreaterThan(200);
 });
 
 test('the game starts without its title typeface', async ({ page, isMobile }) => {
@@ -510,16 +525,24 @@ test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
 	await open(page, '?seed=1&auto=40&from=99999&charm&touch');
 	const card = page.locator('.offer').nth(2);
 	await expect(card).toBeVisible();
-	const { x, y, width, height } = (await card.boundingBox())!;
+	// Where it's going to be: it's still on its way up.
+	const { x, y } = await card.evaluate((one: HTMLElement) => {
+		const middle = { x: one.offsetWidth / 2, y: one.offsetHeight / 2 };
+		for (let at: Element | null = one; at instanceof HTMLElement; at = at.offsetParent) {
+			middle.x += at.offsetLeft;
+			middle.y += at.offsetTop;
+		}
+		return middle;
+	});
 	for (let tap = 0; tap < 4; tap++) {
-		await page.touchscreen.tap(x + width / 2, y + height / 2);
+		await page.touchscreen.tap(x, y);
 		await page.waitForTimeout(150);
 	}
 	await expect(page.locator('.taken')).toHaveCount(0);
 	await expect(page.locator('.offer')).toHaveCount(3);
 	// Once they rest, the same tap chooses it.
 	await expect(page.locator('.guarded')).toHaveCount(0);
-	await page.touchscreen.tap(x + width / 2, y + height / 2);
+	await page.touchscreen.tap(x, y);
 	await expect(panel(page)).toHaveCount(0);
 });
 
@@ -616,16 +639,7 @@ test('the stage survives having no size', async ({ page }) => {
 		await page.waitForTimeout(100);
 	}
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect
-		.poll(() =>
-			stage.evaluate((canvas: HTMLCanvasElement) => {
-				const middle = canvas
-					.getContext('2d')!
-					.getImageData(canvas.width / 2, canvas.height / 4, 1, 1);
-				return middle.data[0];
-			})
-		)
-		.toBeGreaterThan(200);
+	await expect.poll(() => sky(page)).toBeGreaterThan(200);
 });
 
 test('the stage is never empty, and a chain leaves its size alone', async ({ page, isMobile }) => {
@@ -671,6 +685,57 @@ test('nothing spills out of the page at any size', async ({ page }) => {
 			document.documentElement.scrollWidth - innerWidth
 		]);
 		expect(Math.max(...spill), `${width} by ${height}`).toBeLessThanOrEqual(1);
+	}
+});
+
+test('every name on the map has room of its own', async ({ page }) => {
+	await page.addInitScript((rules) => {
+		const run = { night: 1, seed: 1, pace: 'keyboard', scene: 2, score: 900 };
+		const left = { ...run, id: 1, tab: 1, rules, endless: false, tick: 0, log: [], ranked: null };
+		const told = { ...run, longest: 5, dawn: true, words: 40, charms: [] };
+		localStorage['harvest-watch:unfinished'] = JSON.stringify(left);
+		localStorage['harvest-watch:runs'] = JSON.stringify([told]);
+	}, RULES);
+	await open(page);
+	const names = page.getByRole('navigation', { name: 'Menu' }).locator('button, a');
+	for (const [width, height] of [
+		[360, 640],
+		[390, 844],
+		[844, 390],
+		[820, 1180],
+		[1440, 810]
+	]) {
+		await page.setViewportSize({ width, height });
+		await page.waitForTimeout(100);
+		await arrived(page);
+		await expect(names).toHaveCount(7);
+		const boxes = await names.evaluateAll((all) =>
+			all.map((one) => {
+				const { left, right, top, bottom } = one.getBoundingClientRect();
+				return { name: one.textContent!.trim(), left, right, top, bottom };
+			})
+		);
+		for (const [index, one] of boxes.entries()) {
+			const at = `${one.name} at ${width} by ${height}`;
+			expect(
+				Math.min(one.left, one.top, width - one.right, height - one.bottom),
+				at
+			).toBeGreaterThan(0);
+			expect(one.bottom - one.top, at).toBeGreaterThanOrEqual(44);
+			const covered = boxes
+				.slice(index + 1)
+				.filter(
+					(other) =>
+						one.left < other.right &&
+						other.left < one.right &&
+						one.top < other.bottom &&
+						other.top < one.bottom
+				);
+			expect(
+				covered.map(({ name }) => name),
+				at
+			).toEqual([]);
+		}
 	}
 });
 

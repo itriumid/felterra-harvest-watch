@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { onNavigate } from '$app/navigation';
 	import Board from '#lib/components/Board.svelte';
 	import Charms from '#lib/components/Charms.svelte';
 	import Ending from '#lib/components/Ending.svelte';
@@ -14,6 +15,10 @@
 	import { LESSON_STEPS, session } from '#lib/session.svelte.js';
 
 	let main: HTMLElement;
+
+	onNavigate(() => {
+		session.going = true;
+	});
 
 	/** Moves between a panel's buttons with the arrow keys. */
 	function walk(by: 1 | -1) {
@@ -112,7 +117,7 @@
 		min-height: 0;
 		container-type: size;
 	}
-	/* The evening sky from stage.ts, in the same place, so there's a lit stage before the game has
+	/* The evening sky from scenery.ts, in the same place, so there's a lit stage before the game has
 	   loaded and the drawing takes over without a jump. */
 	canvas {
 		display: block;
@@ -120,7 +125,6 @@
 		inset: 0;
 		width: 100%;
 		height: 100%;
-		--crowd: min(8.54cqw, 16.42cqh);
 		background:
 			linear-gradient(to top, var(--night) var(--crowd), transparent 0),
 			radial-gradient(
@@ -132,8 +136,12 @@
 				#5c2630
 			);
 	}
+	/* How high the strip is where everyone sits. The stage has the same in its own steps (`viewOf`). */
+	main > :global(*) {
+		--crowd: min(8.54cqw, 16.42cqh);
+	}
 	@container (max-aspect-ratio: 1.15) {
-		canvas {
+		main > :global(*) {
 			--crowd: 13.34cqw;
 		}
 	}

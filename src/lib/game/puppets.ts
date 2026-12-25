@@ -68,30 +68,47 @@ export function pen(context: Drawing, light: string) {
 	return { fill, line, dot, petal, flower, rod, joint };
 }
 
-function crow({ fill, line, dot, petal, rod }: Pen, sway: number) {
-	const wing = -38 - Math.sin(sway * 2.2) * 34;
+/** A crow with a wing on its back, that opens at the shoulder and again at the wrist. */
+function crow({ fill, line, dot, petal, rod, joint }: Pen, sway: number, light: string) {
+	const beat = Math.sin(sway * 2.2);
+	const late = Math.sin(sway * 2.2 - 0.9);
 	rod(10, 20);
-	for (let index = 0; index < 8; index++) {
-		const angle = wing - index * 13;
-		const length = 98 - index * 5;
-		petal(8, -6, length, 17, angle, INK);
-		petal(
-			8 + Math.cos(angle * TURN) * 34,
-			-6 + Math.sin(angle * TURN) * 34,
-			length * 0.5,
-			3.6,
-			angle
-		);
-	}
+	const wing = (far: boolean) =>
+		joint(14, -12, (far ? -16 : 0) - 24 - beat * 34, () => {
+			// Long feathers from the wrist, short ones along the arm.
+			joint(58, -34, -late * 24, () => {
+				for (let index = 0; index < 7; index++) {
+					const angle = -46 + index * 17;
+					petal(54, -34, 92 - index * 7, 15, angle, INK);
+					if (far || index === 6) continue;
+					petal(
+						54 + Math.cos(angle * TURN) * 34,
+						-34 + Math.sin(angle * TURN) * 34,
+						42 - index * 4,
+						3.2,
+						angle
+					);
+				}
+			});
+			for (let index = 0; index < 5; index++)
+				petal(14 + index * 10, -8 - index * 6, 50, 13, 62 - index * 9, INK);
+			fill('M2 -4C10 -34 38 -50 66 -42C72 -34 60 -22 46 -14C32 -4 18 4 2 -4Z');
+			if (far) return;
+			line('M14 -14Q34 -34 58 -36', 3, light);
+			for (let index = 0; index < 4; index++) dot(22 + index * 11, -10 - index * 5.5, 2);
+		});
+	wing(true);
 	fill(
 		'M-84 4L-44 -14C-38 -36 -12 -38 4 -24C34 -14 62 2 104 12L84 20L110 30L80 31L94 46C46 46 4 40 -14 26C-30 18 -40 10 -46 6Z'
 	);
 	line('M-22 -32Q-24 -54 -6 -56Q6 -54 0 -44M-12 -33Q-4 -46 10 -42', 4.5);
-	line('M10 38L4 58M4 58l-10 5M4 58l5 8M26 40L24 60M24 60l-9 6M24 60l7 6', 4);
+	joint(16, 36, beat * 6 + 10, () =>
+		line('M10 38L4 58M4 58l-10 5M4 58l5 8M26 40L24 60M24 60l-9 6M24 60l7 6', 4)
+	);
 	dot(-30, -14, 5);
 	dot(-30, -14, 2, INK);
-	for (let index = 0; index < 5; index++) petal(-8 + index * 17, 2 + index * 5, 13, 4, 18);
 	for (let index = 0; index < 7; index++) dot(-14 + index * 14, 18 + index * 2.5, 2);
+	wing(false);
 }
 
 function monkey({ fill, line, dot, flower, rod, joint }: Pen, sway: number, light: string) {
@@ -137,51 +154,60 @@ function monkey({ fill, line, dot, flower, rod, joint }: Pen, sway: number, ligh
 	for (let index = 0; index < 6; index++) dot(-12 + index * 8, 34 + Math.sin(index) * 2, 2.2);
 }
 
-/** Four legs, each pair stepping against the other. */
+/** Four legs, each pair stepping against the other. The shin follows a little late, and folds on its way forward. */
 type Leg = [x: number, y: number, path: string, width: number, kneeX: number, kneeY: number];
 function legs({ line, dot, joint }: Pen, sway: number, stride: number, swing: number, list: Leg[]) {
-	list.forEach(([x, y, path, width, kneeX, kneeY], index) =>
-		joint(x, y, Math.sin(sway * stride + (index % 2) * Math.PI) * swing, () => {
-			line(path, width);
+	list.forEach(([x, y, path, width, kneeX, kneeY], index) => {
+		const phase = sway * stride + (index % 2) * Math.PI + (index > 1 ? 0.5 : 0);
+		const [hip, ...shin] = path.slice(1).split('L');
+		joint(x, y, Math.sin(phase) * swing, () => {
+			line(`M${hip}L${shin[0]}`, width);
+			joint(kneeX, kneeY, -Math.max(0, Math.cos(phase)) * swing * 2.1, () =>
+				line(`M${shin.join('L')}`, width * 0.86)
+			);
 			dot(kneeX, kneeY, 3.6);
-		})
-	);
+		});
+	});
 }
 
 function boar(tools: Pen, sway: number, light: string) {
-	const { fill, line, dot, petal, flower, rod } = tools;
+	const { fill, line, dot, petal, flower, rod, joint } = tools;
+	const step = sway * 2.6;
 	rod(20, 30);
-	for (let index = 0; index < 17; index++) {
-		const along = index / 16;
-		petal(
-			-52 + along * 160,
-			-36 - Math.sin(along * 2.5) * 30 + along * 26,
-			38,
-			7,
-			-112 + along * 70,
-			INK
-		);
-	}
-	legs(tools, sway, 1.3, 15, [
+	legs(tools, sway, 1.3, 17, [
 		[-34, 34, 'M-34 34L-46 72L-34 100L-48 102', 20, -46, 72],
 		[-6, 40, 'M-6 40L-4 78L10 100L-4 103', 16, -4, 78],
 		[66, 34, 'M66 34L88 66L74 98L60 102', 20, 88, 66],
 		[96, 24, 'M96 24L116 60L108 98L96 102', 16, 116, 60]
 	]);
-	fill(
-		'M-150 26C-154 10 -140 6 -128 2C-112 -10 -100 -26 -80 -38C-50 -66 10 -78 54 -62C98 -48 122 -18 118 14C114 44 78 58 34 56C-6 56 -36 54 -60 48C-86 48 -110 46 -128 42C-142 40 -148 34 -150 26Z'
-	);
-	fill('M-78 -36L-86 -74L-56 -52Z');
-	line('M116 -2Q142 -8 138 14Q132 24 128 14', 6);
-	line('M-124 34Q-134 12 -118 0', 7, '#fff3dc');
-	fill('M-98 -4Q-86 -16 -74 -4Q-86 4 -98 -4Z', light);
-	dot(-87, -5, 3.4, INK);
-	dot(-142, 20, 3);
-	flower(20, -14, 30);
-	dot(20, -14, 5, INK);
-	line('M-46 -34Q-26 -8 -46 26M78 -40Q58 -10 80 30', 3, light);
-	for (let index = 0; index < 9; index++)
-		dot(-30 + index * 12, 34 + Math.sin(index * 0.7) * 4, 2.6);
+	// It rocks as it walks, and its bristles follow in a wave.
+	joint(20, 0, Math.sin(step) * 1.4, () => {
+		for (let index = 0; index < 17; index++) {
+			const along = index / 16;
+			petal(
+				-52 + along * 160,
+				-36 - Math.sin(along * 2.5) * 30 + along * 26,
+				38,
+				7,
+				-112 + along * 70 + Math.sin(step - along * 3) * 5,
+				INK
+			);
+		}
+		fill(
+			'M-150 26C-154 10 -140 6 -128 2C-112 -10 -100 -26 -80 -38C-50 -66 10 -78 54 -62C98 -48 122 -18 118 14C114 44 78 58 34 56C-6 56 -36 54 -60 48C-86 48 -110 46 -128 42C-142 40 -148 34 -150 26Z'
+		);
+		joint(-70, -40, Math.sin(sway * 1.7) * 8, () => fill('M-78 -36L-86 -74L-56 -52Z'));
+		joint(116, -2, Math.sin(sway * 3.4) * 14, () => line('M116 -2Q142 -8 138 14Q132 24 128 14', 6));
+		line('M-124 34Q-134 12 -118 0', 7, '#fff3dc');
+		fill('M-98 -4Q-86 -16 -74 -4Q-86 4 -98 -4Z', light);
+		dot(-87, -5, 3.4, INK);
+		dot(-142, 20, 3);
+		flower(20, -14, 30);
+		dot(20, -14, 5, INK);
+		line('M-46 -34Q-26 -8 -46 26M78 -40Q58 -10 80 30', 3, light);
+		for (let index = 0; index < 9; index++)
+			dot(-30 + index * 12, 34 + Math.sin(index * 0.7) * 4, 2.6);
+	});
 }
 
 /** The guest who won't sit down. Heavy plates of hide, each edged with cut dots. */
@@ -417,36 +443,6 @@ function tanuki(tools: Pen, sway: number, light: string) {
 		line('M-60 -2L-108 24L-68 44', 19);
 		dot(-108, 24, 3.4);
 	});
-}
-
-/** A cat of the village, upright and leaning into a load on their back. */
-export function cat(
-	context: Drawing,
-	{ x, y, scale, light, sway }: Spot & { light: string; sway: number }
-) {
-	context.save();
-	context.translate(x, y);
-	context.scale(scale, scale);
-	const tools = pen(context, light);
-	const { fill, line, dot, petal, flower, joint } = tools;
-	const swing = Math.sin(sway) * 26;
-	line('M16 26Q46 34 48 8Q48 -8 60 -10', 7);
-	for (const [hip, angle] of [
-		[10, swing],
-		[-4, -swing]
-	])
-		joint(hip, 28, angle, () => line(`M${hip} 28L${hip + 2} 52L${hip - 10} 55`, 10));
-	fill('M-20 -24C-28 6 -22 34 2 38C26 34 26 4 12 -24Z');
-	// Arms up and back, holding on to the sack.
-	line('M-12 -12L-32 -20L-14 -40', 7);
-	fill(
-		'M-58 -46C-58 -60 -50 -68 -52 -88L-36 -72Q-26 -76 -16 -72L-2 -88C-2 -70 4 -62 2 -46C0 -30 -14 -22 -28 -22C-44 -22 -58 -30 -58 -46Z'
-	);
-	petal(-50, -50, 16, 4, -8);
-	dot(-42, -51, 2.4, INK);
-	line('M-56 -36L-42 -36M-55 -30L-43 -32', 1.8, light);
-	flower(0, 10, 13);
-	context.restore();
 }
 
 const DRAW = { crow, monkey, boar, rhino, rabbit, kancil, anansi, tanuki };

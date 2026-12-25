@@ -49,6 +49,9 @@
 
 <style>
 	.keys {
+		/* Over the stage: what comes up from below comes from behind the keys. */
+		position: relative;
+		background: var(--night);
 		display: grid;
 		gap: 7px;
 		padding: 0.5rem 5px max(0.75rem, env(safe-area-inset-bottom));

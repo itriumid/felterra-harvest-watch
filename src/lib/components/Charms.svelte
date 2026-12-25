@@ -1,125 +1,168 @@
+<!-- Between two scenes the camera goes back up the hill. The village shows where each upgrade would stand,
+     and these cards say what it does. -->
 <script lang="ts">
+	import type { Charm } from '#lib/game/rules.js';
 	import { CHARMS } from '#lib/game/rules.js';
 	import { session } from '#lib/session.svelte.js';
+	import { comes, leaves } from '#lib/ways.js';
 	import Panel from './Panel.svelte';
-	import Picture from './Picture.svelte';
 	import Word from './Word.svelte';
+
+	const point = (charm: Charm | null) => () => session.want(charm);
 </script>
 
-<Panel interrupts>
-	<h2>The Elder lends you something</h2>
-	<p class="how">
-		{session.pace === 'touch' ? 'Tap the one you want.' : 'Type its word, or click it.'}
-	</p>
+<Panel tone="bare" interrupts>
 	<div class="offers">
-		{#each session.offers as charm (charm)}
-			<button
-				type="button"
-				class={[
-					'cut offer',
-					{ taken: session.taken === charm, passed: session.taken && session.taken !== charm }
-				]}
-				onclick={() => session.pick(charm)}
-			>
-				<Picture {charm} />
-				<span class="about">
-					<b>{CHARMS[charm].name}</b>
-					<span class="does">{CHARMS[charm].does}</span>
-				</span>
-				{#if session.pace === 'keyboard'}
-					<span class="word"><Word word={charm} /></span>
-				{/if}
-			</button>
-		{/each}
+		<h2 class="cut" in:comes|global={{ down: '-60cqh' }} out:leaves|global={{ down: '-60cqh' }}>
+			The Elder lends you something
+			<span>
+				{session.pace === 'touch' ? 'Tap the one you want' : 'Type its word, or click it'}
+			</span>
+		</h2>
+		<div class="cards">
+			{#each session.offers as charm, index (charm)}
+				<div
+					in:comes|global={{ down: '70cqh', wait: index * 0.06 }}
+					out:leaves|global={{ down: '70cqh' }}
+				>
+					<button
+						type="button"
+						class={[
+							'cut offer',
+							{ taken: session.taken === charm, passed: session.taken && session.taken !== charm }
+						]}
+						onclick={() => session.pick(charm)}
+						onpointerenter={point(charm)}
+						onpointerleave={point(null)}
+						onfocus={point(charm)}
+						onblur={point(null)}
+					>
+						{#if session.pace === 'keyboard'}
+							<span class="word"><Word word={charm} /></span>
+						{/if}
+						<b>{CHARMS[charm].name}</b>
+						<span class="does">{CHARMS[charm].does}</span>
+					</button>
+				</div>
+			{/each}
+		</div>
 	</div>
 </Panel>
 
 <style>
 	.offers {
+		min-height: 100%;
+		display: grid;
+		grid-template-rows: auto 1fr;
+		justify-items: center;
+		align-items: end;
+		gap: 1rem;
+		padding: 1.4rem 1rem 0.9rem;
+	}
+	h2 {
+		--face: var(--ink);
+		padding: 0.45rem 1.6rem 0.65rem;
+		color: var(--cream);
+		font-size: clamp(1.3rem, 3.4vw, 2rem);
+		text-align: center;
+	}
+	h2 span {
+		display: block;
+		color: var(--lamp);
+		font:
+			600 1rem/1.4 'Atkinson Hyperlegible Next Variable',
+			sans-serif;
+	}
+	.cards {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
-		gap: 1rem;
-		width: min(56rem, 100%);
-		max-width: none;
+		gap: 0.8rem;
+		width: min(66rem, 100%);
+	}
+	.cards > div {
+		display: grid;
 	}
 	.offer {
-		display: flex;
-		flex-direction: column;
-		--step: 6px;
-		padding: 0.8rem 0.8rem 1.1rem;
-		transition:
-			translate 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-			opacity 0.25s,
-			scale 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-	}
-	.offer :global(canvas) {
-		width: 100%;
-		height: clamp(8rem, 24vh, 13rem);
-	}
-	.offer:is(:hover, :focus-visible) {
-		translate: 0 -0.4rem;
+		--step: 5px;
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-content: start;
+		align-items: center;
+		gap: 0.35rem 0.8rem;
+		padding: 0.8rem 1rem 0.95rem;
+		text-align: left;
+		transition: opacity 0.2s;
 	}
 	.offer:is(:hover, :focus-visible, .taken) {
 		--face: var(--gold);
 		color: var(--ink);
 		outline-color: transparent;
 	}
-	.offer:is(:hover, :focus-visible, .taken) :is(.does, :global(mark)) {
-		color: inherit;
-	}
-	.taken {
-		scale: 1.05;
-	}
 	.passed {
 		opacity: 0;
-		scale: 0.94;
-	}
-	.about {
-		flex: 1;
-		display: grid;
-		align-content: start;
-		gap: 0.2rem;
-		padding: 0.8rem 0.6rem 0.9rem;
-	}
-	b {
-		font: 400 1.3rem/1.2 var(--carved);
-	}
-	.does {
-		color: #f0d9b8;
-		font-weight: 500;
-		text-wrap: balance;
 	}
 	.word {
-		align-self: center;
-		box-shadow: inset 0 0 0 2px #a07d68;
-		padding: 0.25rem 1.1rem 0.35rem;
-		font-size: 1.2rem;
+		padding: 0.15rem 0.7rem 0.25rem;
+		background: var(--cream);
+		color: var(--ink);
+		font-size: 1.125rem;
 		font-weight: 650;
 	}
-	@media (max-width: 40rem) {
+	.word :global(mark) {
+		background: var(--ink);
+		color: var(--cream);
+		box-shadow: 0 0 0 0.12em var(--ink);
+	}
+	.word :global(mark:empty) {
+		display: none;
+	}
+	b {
+		font: 400 1.2rem/1.2 var(--carved);
+	}
+	.does {
+		grid-column: 1 / -1;
+		color: #f0d9b8;
+		font-weight: 500;
+		line-height: 1.4;
+		text-wrap: pretty;
+	}
+	.offer:is(:hover, :focus-visible, .taken) .does {
+		color: inherit;
+	}
+	@media (max-width: 48rem) {
 		.offers {
+			gap: 0.6rem;
+			padding: 1rem 0.6rem 0.5rem;
+		}
+		h2 span {
+			font-size: 0.875rem;
+		}
+		.cards {
 			grid-template-columns: 1fr;
-			gap: 0.7rem;
+			gap: 0.4rem;
 		}
 		.offer {
-			flex-flow: row wrap;
-			align-items: center;
-			text-align: left;
-			padding: 0.5rem;
+			gap: 0.1rem 0.7rem;
+			padding: 0.5rem 0.8rem 0.6rem;
 		}
-		.offer :global(canvas) {
-			width: 6.5rem;
-			height: 6.5rem;
-		}
-		.about {
-			padding: 0.3rem 0.5rem 0.3rem 0.9rem;
+		.word {
+			font-size: 1rem;
 		}
 		b {
-			font-size: 1.15rem;
+			font-size: 1.05rem;
 		}
 		.does {
-			font-size: 0.9375rem;
-			text-wrap: wrap;
+			font-size: 0.875rem;
+			line-height: 1.3;
+		}
+	}
+	@media (max-height: 30rem) {
+		h2 {
+			padding-block: 0.2rem 0.35rem;
+			font-size: 1.15rem;
+		}
+		h2 span {
+			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
