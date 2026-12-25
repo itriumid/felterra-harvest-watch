@@ -129,7 +129,7 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **The game has its own colors,** in `src/app.css`, not Itrium's pink. Gold marks the chain and
   whatever is chosen; menu entries and cards fill with gold instead of showing an outline.
 - **The stage is lit before the game loads.** The canvas's background in `+page.svelte` repeats the
-  first sky in `stage.ts`; change them together. Typefaces aren't preloaded: measured on slow
+  first sky in `scenery.ts`; change them together. Typefaces aren't preloaded: measured on slow
   connections, that made the game itself arrive later.
 - **Panels that cut into typing wait for thumbs to rest** (`interrupts` in `Panel.svelte`), because
   their buttons come up where the letters were.
@@ -141,16 +141,25 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **The picture people share is drawn, never photographed** (`src/lib/game/picture.ts`), on the stage's own cloth
   (`scenery.ts`). Stories cover the first and last 250 pixels of the tall one, so nothing to be read goes there.
 - **An upgrade shows its work on the stage,** behind the words and never over them, and `src/lib/kit.ts` says what
-  it's doing. A new one needs both.
-- **One lamp lights every screen** (`src/lib/lamp.ts`, `src/app.css`, `light` in `stage.ts`): it goes down on this one
-  and comes up on the next. Nothing waits for it, typing least of all. A screen on its way out is `inert`, and each
-  one is new whenever it comes back (`turn` in the session).
+  it's doing. The village's cats work with it (`src/lib/game/crew.ts`), so nothing plays itself. A new one needs
+  both, and a place on the map (`charms` in `village.ts`).
+- **The menu is a map of the village, and every other screen is a place in it.** The stage travels there
+  (`src/lib/game/trips.ts`) and the page's own parts move along (`src/lib/ways.ts`). What's said over the stage, like
+  the pause, is on a cloth lit by a lamp (`src/lib/lamp.ts`). Nothing waits for any of it, typing least of all. A
+  screen on its way out is `inert`, and each one is new whenever it comes back (`turn` in the session).
+- **The wiki is a page of its own and doesn't load the game.** `src/lib/door.ts` tells the two where the way between
+  them leads. When the whole page goes there, nothing on it takes its time (`going` in the session), or both pages
+  would be there at once.
+- **Chance is for looks only.** The village's cats, birds and clouds use `Math.random` (`src/lib/game/life.ts`), and
+  the rules never see them. The cats of a run come from its number, so a run that goes on has the same ones.
+- **The stage keeps up without a graphics card.** What stands still is painted once and kept (`lit` in `scenery.ts`,
+  `ground` in `village.ts`), the weave lies on whole pixels, and a blur is made small (`shadows.ts`).
 - **What a control means goes in a `Tip`,** which is also its description for screen readers.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.
 - **The night and its tale are only named during a run,** never on the menu.
-- **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts` and
-  `charms.ts` easy to replace whole.
+- **Music and art are placeholders for a person's work.** Keep `music.ts`, `puppets.ts`,
+  `cats.ts`, `places.ts` and `charms.ts` easy to replace whole.
 - **Cloudflare must not add its analytics.** `_headers` sends `Cache-Control: … no-transform`;
   `src/headers.test.ts` guards it. `src/hooks.server.ts` does the same for error pages.
 - **Inline styles and `data:` URLs are blocked** by the Content-Security-Policy in `vite.config.ts`.
