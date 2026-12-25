@@ -131,6 +131,38 @@ test('the stage sets off at once, however long the server takes to hand out a ru
 	await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
 });
 
+test('whoever leaves for the library while a run is on its way finds the menu again', async ({
+	page
+}) => {
+	let answer = () => {};
+	const asked = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/runs', async (route) => {
+		await asked;
+		await route.fulfill({ json: await handOut(minutesAgo(1)) });
+	});
+	const play = page.getByRole('button', { name: 'Play', exact: true });
+	await page.clock.install();
+	await page.goto('/harvest-watch/wiki');
+	await page.getByRole('link', { name: 'Back to the game' }).click();
+	await expect(play).toBeVisible();
+	// As above: the run can't come before it's allowed to.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await play.click();
+	await page.clock.runFor(100);
+	await page.goBack();
+	await page.getByRole('link', { name: 'Back to the game' }).click();
+	// Changing pages takes a tick of the clock, and far less than the wait for the server.
+	await expect(async () => {
+		await page.clock.runFor(10);
+		await expect(play).toBeVisible({ timeout: 100 });
+	}).toPass({ timeout: 5000 });
+	answer();
+	await page.clock.resume();
+	// The run that was given up doesn't come after all, and the menu listens again.
+	await page.keyboard.type('learn');
+	await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+});
+
 for (const [name, answers] of [
 	['a run from the server is checked at the end', true],
 	['a run without the server can still be played', false]

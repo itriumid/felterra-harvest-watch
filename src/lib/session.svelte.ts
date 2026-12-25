@@ -177,7 +177,6 @@ class Session {
 	/** Tells this run from every other, and this tab from other tabs. */
 	#id = 0;
 	#tab = chance();
-	#beginning = false;
 	/** How many screens there have been. */
 	#shown = 0;
 	/** The name was asked for from the board, and not from the ending. */
@@ -222,6 +221,7 @@ class Session {
 			cancelAnimationFrame(request);
 			stage.close();
 			sound.music('quiet');
+			this.#gone(); // to the wiki, which is no screen of its own
 		};
 	}
 
@@ -261,16 +261,16 @@ class Session {
 
 	/** Starts a fresh telling of tonight's tale: until dawn, or until the granary is empty. */
 	async begin(endless = false) {
-		if (this.#beginning) return;
-		this.#beginning = this.off = true;
+		if (this.off) return;
+		this.off = true;
 		sound.wake();
 		const from = this.#shown;
 		// The way there starts at once, whoever hands out the run.
 		this.#stage?.reset();
 		this.#travel('play', endless ? 'endless' : 'play');
-		this.#ranked = this.#fixed() ? null : await online.take();
-		this.#beginning = this.off = false;
+		const ranked = this.#fixed() ? null : await online.take();
 		if (this.#shown !== from) return; // gone elsewhere, even if back by now
+		this.#ranked = ranked;
 		if (this.#ranked) {
 			this.number = this.#ranked.night;
 			this.best = this.#bestScore();
@@ -331,7 +331,7 @@ class Session {
 
 	/** Goes on with the run that was left, from the very moment it was. */
 	continue() {
-		if (this.#beginning) return;
+		if (this.off) return;
 		const left = this.#left(); // another tab may have gone further, or finished it
 		if (!left) return this.menu();
 		sound.wake();
@@ -609,9 +609,14 @@ class Session {
 	/** Browsers only allow sound after a key press or a tap. */
 	wake = () => sound.wake();
 
+	/** Whatever was on its way to the screen that's left now comes too late. */
+	#gone() {
+		this.#shown++;
+		this.off = false;
+	}
 	#show(screen: Screen, spot?: Spot) {
 		this.spelled = '';
-		this.#shown++;
+		this.#gone();
 		if (screen !== this.screen) this.turn++;
 		this.#travel(PLACES[screen] ?? this.way.to, spot);
 		this.screen = screen;
