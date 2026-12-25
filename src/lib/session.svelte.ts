@@ -434,6 +434,8 @@ class Session {
 
 	/** One letter from a key or a thumb. It counts now, not at the next frame. */
 	letter(character: string) {
+		// The menu is gone and the run isn't there yet, so there's no word that it could belong to.
+		if (this.off) return;
 		if (this.words.length) return this.#spell(character);
 		const run = this.#run;
 		if (!run || (this.screen !== 'play' && this.screen !== 'lesson')) return;

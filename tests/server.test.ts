@@ -112,15 +112,23 @@ test('the stage sets off at once, however long the server takes to hand out a ru
 		await asked;
 		await route.fulfill({ json: await handOut(minutesAgo(1)) });
 	});
+	await page.clock.install();
 	await page.goto('/harvest-watch');
-	await page.getByRole('button', { name: 'play' }).click();
-	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toHaveCount(0, {
-		timeout: 900
-	});
+	const play = page.getByRole('button', { name: 'play' });
+	await expect(play).toBeVisible();
+	// The game gives up on the server after a second. On this clock that second never passes.
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await play.click();
+	await page.clock.runFor(500);
+	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toHaveCount(0);
 	await expect(page.getByRole('navigation', { name: 'Menu' })).toHaveCount(0);
+	// The menu is gone, so its words lead nowhere anymore.
+	await page.keyboard.type('learn');
 	answer();
+	await page.clock.resume();
 	await expect(page.getByText(/^Night \d+$/)).toBeVisible();
 	await gone(page, 0);
+	await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
 });
 
 for (const [name, answers] of [
