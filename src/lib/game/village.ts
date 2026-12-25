@@ -2,10 +2,11 @@
 // light, the places standing on it, and the little stage in the middle.
 
 import { stand } from './cats.ts';
+import { still } from './kept.ts';
 import { library, noticeBoard, smallPavilion } from './places.ts';
 import { INK, granary, pen, sack, type Drawing } from './puppets.ts';
 import type { Charm } from './rules.ts';
-import { DAY, EYE, mix } from './scenery.ts';
+import { DAY, EYE, mix, weave } from './scenery.ts';
 import { lerp, placed, type Point, type View } from './view.ts';
 
 const { sin, cos, max, min, PI, round, hypot } = Math;
@@ -386,6 +387,12 @@ function survey(view: View): Ground {
 	paint.fillRect(-46, -15, 92, 30);
 	paint.fillStyle = mix(DAY[3], DAY[2], 0.6);
 	for (let plank = -40; plank < 40; plank += 10) paint.fillRect(plank, -10, 6, 20);
+	paint.setTransform(scale, 0, 0, scale, 0, 0);
+	weave(paint as unknown as CanvasRenderingContext2D, {
+		width: width * (1 + MARGIN * 2),
+		top: 0,
+		bottom: bottom - far + 60
+	});
 	return { land: canvas, ripples };
 }
 /** Every step of the hill has its own edge and its own row of rice. */
@@ -575,7 +582,11 @@ export function theater(
 		const at = lerp(left - by(30), right + by(30), post / 4);
 		line(`M${at} ${y + by(28)}V${y + by(46)}`, by(10));
 	}
-	fill(`M${left - by(16)} ${high - by(10)}H${right + by(16)}V${y + by(16)}H${left - by(16)}Z`);
+	// Nothing is painted where the cloth will hang.
+	const hole = `M${left + 2} ${high + 2}V${y - 2}H${right - 2}V${high + 2}Z`;
+	fill(
+		`M${left - by(16)} ${high - by(10)}H${right + by(16)}V${y + by(16)}H${left - by(16)}Z${hole}`
+	);
 	fill(
 		`M${left - by(74)} ${high + by(8)}C${left} ${high - by(8)} ${left + by(40)} ${high - by(34)} ${left + by(66)} ${high - by(66)}L${left + by(48)} ${high - by(92)}L${left + by(96)} ${high - by(74)}H${right - by(96)}L${right - by(48)} ${high - by(92)}L${right - by(66)} ${high - by(66)}C${right - by(40)} ${high - by(34)} ${right} ${high - by(8)} ${right + by(74)} ${high + by(8)}C${right} ${high} ${left} ${high} ${left - by(74)} ${high + by(8)}Z`
 	);
@@ -621,15 +632,28 @@ export function buildings(
 		};
 		list.push({ x, y, scale: 1, draw: lit });
 	};
-	place('endless', (light, scale) => signpost(context, scale, light));
-	place('wiki', (light, scale) => library(context, { x: 0, y: 0, scale, light }));
-	place('board', (light, scale) => noticeBoard(context, { x: 0, y: 0, scale, light }));
+	/** One that never moves, and how far it reaches around its foot at its own size. */
+	const standing = (
+		spot: Spot,
+		reach: readonly [number, number, number, number],
+		draw: (paint: Drawing, spot: { x: number; y: number; scale: number; light: string }) => void
+	) =>
+		place(spot, (light, scale) => {
+			const [left, top, right, bottom] = reach.map((far) => far * scale);
+			const at = { x: 0, y: 0, scale, light };
+			still(context, `${spot} ${light}`, [left, top, right, bottom], (paint) => draw(paint, at));
+		});
+	standing('endless', [-64, -98, 70, 8], (paint, { scale, light }) =>
+		signpost(paint, scale, light)
+	);
+	standing('wiki', [-140, -218, 140, 8], library);
+	standing('board', [-72, -146, 72, 8], noticeBoard);
 	place('learn', (light, scale) => smallPavilion(context, { x: 0, y: 0, scale, light }, time));
-	place('records', (light, scale) => {
-		granary(context, { x: 0, y: -150 * scale, scale, light });
+	standing('records', [-134, -356, 330, 12], (paint, { scale, light }) => {
+		granary(paint, { x: 0, y: -150 * scale, scale, light });
 		for (let index = 0; index < 3; index++) {
 			const x = 86 * scale + 24 + index * 27;
-			sack(context, { x, y: -14, scale: 0.5, light, full: true });
+			sack(paint, { x, y: -14, scale: 0.5, light, full: true });
 		}
 	});
 	return list;

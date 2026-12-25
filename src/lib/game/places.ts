@@ -1,8 +1,9 @@
 // What the village's places are made of: the library, the notice board, the open pavilion and the Elder in
 // it. Cut in the same hand as the puppets, and drawn around their own foot.
 
-import { INK, pen, type Drawing } from './puppets.ts';
 import { stand, type Spot } from './cats.ts';
+import { still } from './kept.ts';
+import { INK, pen, type Drawing } from './puppets.ts';
 import type { View } from './view.ts';
 
 const { sin, cos, abs, min } = Math;
@@ -237,16 +238,20 @@ export const pavilion = {
 /** The stage the small pavilion on the map was drawn for. */
 const FAR_HALL: Hall = { width: 1500, top: 14, bottom: 652, span: 638, tall: false };
 /** The whole of it, with the Elder inside, as it stands on the map. */
-export function smallPavilion(context: Drawing, spot: Spot, time: number) {
+export function smallPavilion(context: CanvasRenderingContext2D, spot: Spot, time: number) {
 	const { light } = spot;
 	stand(context, spot, () => {
 		context.translate(-FAR_HALL.width / 2, -FAR_HALL.bottom);
-		pavilion.pillars(context, FAR_HALL, light, '#3a3a2c');
-		pavilion.floor(context, FAR_HALL, light);
+		still(context, `pavilion behind ${light}`, [0, 0, 1500, 654], (paint) => {
+			pavilion.pillars(paint, FAR_HALL, light, '#3a3a2c');
+			pavilion.floor(paint, FAR_HALL, light);
+		});
 		const inside = { x: 428, y: FAR_HALL.bottom - FLOOR, scale: 1.42, light };
 		elder(context, inside, time);
-		pavilion.pillars(context, FAR_HALL, light);
-		pavilion.roof(context, FAR_HALL, light);
+		still(context, `pavilion ${light}`, [-108, -490, 1608, 654], (paint) => {
+			pavilion.pillars(paint, FAR_HALL, light);
+			pavilion.roof(paint, FAR_HALL, light);
+		});
 		pavilion.lamp(context, FAR_HALL, light, time);
 	});
 }

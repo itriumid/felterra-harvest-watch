@@ -29,6 +29,7 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 - `village.ts`, `places.ts`, `trips.ts`: the map, what stands on it, and the ways between its places
 - `life.ts`, `cats.ts`: who walks around there, the birds and the clouds
 - `crew.ts`: the cats who put the upgrades to work
+- `kept.ts`: pictures of what stands still, so it's only painted once
 - `puppets.ts`, `shadows.ts`, `seats.ts`, `charms.ts`: the guests on the cloth, on their way to it and in front of it, and the upgrades' pictures
 - `sound.ts`: the sounds, made in the browser
 - `music.ts`: placeholder music, kept apart so a musician's work can replace it whole

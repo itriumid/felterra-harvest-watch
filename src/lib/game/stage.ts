@@ -33,7 +33,7 @@ import { emblem } from './charms.ts';
 import { live } from './life.ts';
 import { seeded, type Finale, type Kind } from './nights.ts';
 import { INK, puppet, sack, TOP, type Figure } from './puppets.ts';
-import { DAWN, lightOf, rimOf, skyAt, weave } from './scenery.ts';
+import { DAWN, lightOf, rimOf, skyAt } from './scenery.ts';
 import { ROWS, seatAt, seatsAcross, sit } from './seats.ts';
 import { shadow } from './shadows.ts';
 import {
@@ -789,7 +789,6 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		const light = lightOf(scene.colors);
 		const crew = crewOf(run, light);
 		land(scene, scene.colors);
-		weave(context, view);
 		yard(run, crew, seen);
 		if (!run) return;
 		const { x, y } = knotAt(0);

@@ -13,6 +13,7 @@ import {
 	type Spot,
 	type Tools
 } from './cats.ts';
+import { still } from './kept.ts';
 import { seeded } from './nights.ts';
 import { lantern } from './places.ts';
 import { INK, granary, pen, sack, type Drawing } from './puppets.ts';
@@ -412,6 +413,7 @@ export function store(context: Drawing, crew: Crew) {
 	const { charms, light, view } = crew;
 	const home = homeOf(view);
 	const { x, y, scale } = home;
+	const reach = [x - 134 * scale, y - 206 * scale, x + 134 * scale, y + 160 * scale] as const;
 	if (charms.includes('cakes')) {
 		const low = y + 110 * scale;
 		const hearth = context.createRadialGradient(x, low, 0, x, low, 84 * scale);
@@ -430,7 +432,10 @@ export function store(context: Drawing, crew: Crew) {
 		context.restore();
 		const floor = { x: x + 10 * scale, y: y + 152 * scale, scale: 0.66 * scale, light };
 		stand(context, floor, (tools) => pounder(tools, at(crew, 'cakes')));
-	} else granary(context, { ...home, light });
+	} else
+		still(context, `granary ${light} ${scale}`, reach, (paint) =>
+			granary(paint, { ...home, light })
+		);
 	if (charms.includes('greedy'))
 		stand(context, { ...home, light }, (tools) => greed(tools, at(crew, 'greedy')));
 }

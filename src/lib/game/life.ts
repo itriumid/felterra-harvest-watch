@@ -800,7 +800,7 @@ const drifting = Array.from({ length: 7 }, (_, index) => ({
 export function clouds(
 	context: CanvasRenderingContext2D,
 	view: View,
-	{ clock, level, alpha, near }: { clock: number; level: number; alpha: number; near: boolean }
+	{ clock, level, near }: { clock: number; level: number; near: boolean }
 ) {
 	for (const [index, { kind, x: from, y: high, size: large, pace }] of drifting.entries()) {
 		if (index >= (view.tall ? 5 : 7) || (index % 3 === 0) !== near) continue;
@@ -809,7 +809,7 @@ export function clouds(
 		const way = view.width + wide * 2;
 		const x = ((from * way + clock * pace) % way) - wide;
 		const y = near ? level - 60 - high * 50 : lerp(view.top + 6, level - 110, high);
-		context.globalAlpha = alpha * (near ? 0.5 : 0.36);
+		context.globalAlpha = near ? 0.5 : 0.36;
 		context.drawImage(cloud(kind), x, y, wide, CLOUD[1] * size);
 	}
 	context.globalAlpha = 1;

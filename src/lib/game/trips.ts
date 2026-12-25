@@ -8,22 +8,24 @@ import { elder, FLOOR, lantern, pavilion, sheaf, trunk } from './places.ts';
 import { INK, puppet, type Figure, type Listener } from './puppets.ts';
 import type { Charm } from './rules.ts';
 import {
+	behindHills,
 	blend,
 	EYE,
+	fields,
 	hem,
 	lightOf,
 	LIGHTS,
-	lit,
 	mix,
-	paddies,
+	painted,
+	rice,
 	rimOf,
-	volcanoes,
-	weave
+	volcanoes
 } from './scenery.ts';
 import { seatAt, sit } from './seats.ts';
 import { clamp, eased, lerp, placed, travels, type Point, type View } from './view.ts';
 import {
 	buildings,
+	hung,
 	lay,
 	layoutOf,
 	river,
@@ -126,15 +128,22 @@ function onCloth({ context, view }: Scene, draw: () => void) {
 
 /** The land at eye level, from the lamp to the rice in front. */
 export function land({ context, view, clock }: Scene, colors: string[]) {
-	const flicker = clock
-		? 0.038 + sin(clock * 7.3) * 0.012 + sin(clock * 11.9) * 0.01 + sin(clock * 3.1) * 0.016
-		: 0;
 	const level = view.top + view.span * EYE;
-	lit(context, view, colors, flicker);
-	clouds(context, view, { clock, level, alpha: 1, near: false });
-	volcanoes(context, view, colors);
-	clouds(context, view, { clock, level, alpha: 1, near: true });
-	paddies(context, view, colors, { clock });
+	// The rice covers what's below, and is too dark for the threads to show.
+	const low = level + 16;
+	painted(context, view, colors, {
+		name: 'land',
+		low,
+		paint(on) {
+			volcanoes(on, view, colors);
+			fields(on, view, colors);
+		}
+	});
+	behindHills(context, view, { level: 0, size: 1 }, () =>
+		clouds(context, view, { clock, level, near: false })
+	);
+	clouds(context, view, { clock, level, near: true });
+	rice(context, view, colors, { clock });
 }
 
 // ---- What stands in each place.
@@ -283,7 +292,6 @@ export function arrived(scene: Scene, where: Where) {
 	onCloth(scene, () => {
 		if (where === 'play') return scene.play();
 		land(scene, colors);
-		weave(context, view);
 		pieces(scene, where, { light, seated: false });
 	});
 	hem(context, view);
@@ -408,24 +416,30 @@ function overlook(
 	};
 	zoomed(() => {
 		const { level } = seen;
-		lit(context, view, colors);
-		clouds(context, view, { clock, level, alpha: 1, near: false });
-		volcanoes(context, view, colors, {
-			level,
-			size: lerp(tall ? 0.42 : 0.66, 1, camera.tilt)
-		});
-		clouds(context, view, { clock, level, alpha: 1, near: true });
-		flying(context, view, clock, mix(colors[4], INK, 0.5));
+		const size = lerp(tall ? 0.42 : 0.66, 1, camera.tilt);
 		// Down at eye level the land is behind the rice, and takes the light of the place.
-		const land = 1 - clamp((camera.tilt - 0.45) / 0.4);
+		const near = 1 - clamp((camera.tilt - 0.45) / 0.4);
 		const lens = flat ? STILL : camera;
-		context.globalAlpha = land;
-		if (land && evening < 1) lay(context, view, lens);
-		context.globalAlpha = land * evening;
-		if (land && evening) lay(context, view, lens, true);
-		context.globalAlpha = 1;
+		painted(context, view, colors, {
+			name: `map ${[evening, camera.tilt, hung]}`,
+			// From up here the land covers everything below the horizon, and has threads of its own.
+			low: flat ? level + 12 : view.bottom,
+			paint(on) {
+				volcanoes(on, view, colors, { level, size });
+				const { globalAlpha } = on;
+				on.globalAlpha = globalAlpha * near;
+				if (near && evening < 1) lay(on, view, lens);
+				on.globalAlpha = globalAlpha * near * evening;
+				if (near && evening) lay(on, view, lens, true);
+				on.globalAlpha = globalAlpha;
+			}
+		});
+		behindHills(context, view, { level, size }, () =>
+			clouds(context, view, { clock, level, near: false })
+		);
+		clouds(context, view, { clock, level, near: true });
+		flying(context, view, clock, mix(colors[4], INK, 0.5));
 		if (flat) river(context, view, clock);
-		weave(context, view);
 		const tint = mix(mix(colors[3], colors[4], 0.6), INK, 0.62);
 		const everyone = [
 			...buildings(context, view, { light, tint, time: clock, pointed }),
@@ -533,9 +547,9 @@ export function between(scene: Scene, from: Where, to: Where, share: number) {
 			const camera = cameraTo(scene, place, way);
 			const pulled = clamp((way - 0.04) / 0.8) ** 1.7;
 			overlook(scene, camera, { colors, light, evening, away: pulled });
-			paddies(context, view, colors, { clock: scene.clock, rise });
+			fields(context, view, colors, { rise });
+			rice(context, view, colors, { clock: scene.clock, rise });
 		} else land(scene, colors);
-		weave(context, view);
 		pieces(scene, place, { light, seated: false, away });
 	});
 	hem(context, view);
@@ -548,7 +562,6 @@ function across(scene: Scene, from: Where, to: Where, share: number) {
 	const light = lightOf(colors);
 	onCloth(scene, () => {
 		land(scene, colors);
-		weave(context, view);
 		pieces(scene, from, { light, seated: false, away: leaves(share) });
 		pieces(scene, to, { light, seated: false, away: comes(share) });
 	});
@@ -557,25 +570,49 @@ function across(scene: Scene, from: Where, to: Where, share: number) {
 	pieces(scene, to, { light, seated: true, away: comes(share) });
 }
 
+/** How far the sheaf goes around its middle, and how small it's painted to make it soft. */
+const SHEAF = 330;
+const SOFT = 132;
+/** Its ears and its stalks. The corners around them are empty, and empty pixels take as long as others. */
+const PARTS = [
+	[-300, -SHEAF, 300, 62],
+	[-124, 60, 124, 290]
+];
+let sheaves: OffscreenCanvas | null = null;
+/** Painted small, then made larger with care, once: a picture that large takes long to do well. */
+function softly() {
+	const [small, large] = [SOFT, SOFT * 4].map((size) => new OffscreenCanvas(size, size));
+	const paint = small.getContext('2d')!;
+	paint.scale(SOFT / SHEAF / 2, SOFT / SHEAF / 2);
+	paint.translate(SHEAF, SHEAF);
+	sheaf(paint, { x: 0, y: 0, scale: 1, light: '#a65a2c' });
+	const over = large.getContext('2d')!;
+	over.imageSmoothingQuality = 'high';
+	over.drawImage(small, 0, 0, large.width, large.height);
+	return large;
+}
 /** A sheaf of rice crosses the lamp when a show begins: too close to it to be more than a soft shape. */
-let soft: OffscreenCanvas | null = null;
-const SOFT = 150;
 function sweep({ context, view }: Scene, share: number) {
 	const { width, height } = view;
 	if (share <= 0 || share >= 0.98) return;
-	const small = SOFT / width;
-	const high = Math.ceil(height * small);
-	if (soft?.height !== high) soft = new OffscreenCanvas(SOFT, high);
-	const paint = soft.getContext('2d')!;
-	paint.setTransform(1, 0, 0, 1, 0, 0);
-	paint.clearRect(0, 0, SOFT, high);
-	paint.setTransform(small, 0, 0, small, 0, 0);
+	sheaves ??= softly();
 	const pace = share < 0.5 ? 0.5 * (share * 2) ** 1.15 : 1 - 0.5 * ((1 - share) * 2) ** 1.15;
-	paint.translate(lerp(width + height * 0.75, -height * 0.75, pace), height * 0.62);
-	paint.rotate(lerp(0.28, -0.28, share));
-	sheaf(paint, { x: 0, y: 0, scale: (height / 560) * 1.35, light: '#a65a2c' });
+	context.save();
 	context.globalAlpha = 0.93;
-	context.imageSmoothingQuality = 'high';
-	context.drawImage(soft, 0, 0, width, height);
-	context.globalAlpha = 1;
+	context.translate(lerp(width + height * 0.75, -height * 0.75, pace), height * 0.62);
+	context.rotate(lerp(0.28, -0.28, share));
+	const large = (height / 560) * 1.35;
+	const small = sheaves.width / SHEAF / 2;
+	context.scale(large, large);
+	for (const [left, top, right, bottom] of PARTS) {
+		const [wide, high] = [right - left, bottom - top];
+		const from = [
+			(left + SHEAF) * small,
+			(top + SHEAF) * small,
+			wide * small,
+			high * small
+		] as const;
+		context.drawImage(sheaves, ...from, left, top, wide, high);
+	}
+	context.restore();
 }

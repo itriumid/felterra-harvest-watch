@@ -152,8 +152,10 @@ Workers Builds deploys `main`, so **anything merged ships.**
   would be there at once.
 - **Chance is for looks only.** The village's cats, birds and clouds use `Math.random` (`src/lib/game/life.ts`), and
   the rules never see them. The cats of a run come from its number, so a run that goes on has the same ones.
-- **The stage keeps up without a graphics card.** What stands still is painted once and kept (`lit` in `scenery.ts`,
-  `ground` in `village.ts`), the weave lies on whole pixels, and a blur is made small (`shadows.ts`).
+- **The stage keeps up without a graphics card.** What stands still is painted once and kept (`src/lib/game/kept.ts`):
+  the cloth is one picture (`painted` in `scenery.ts`), and so is the land (`ground` in `village.ts`). What keeps
+  changing never goes in one, because that costs more than it saves. The weave lies on whole pixels, and a blur is
+  made small (`shadows.ts`). Measure it in milliseconds a frame: frames a second stop at 60 and hide the rest.
 - **What a control means goes in a `Tip`,** which is also its description for screen readers.
 - **Two typefaces.** Skranji (`--carved`) for the title, headings and scores, at its regular weight.
   Atkinson Hyperlegible Next for everything read or typed.

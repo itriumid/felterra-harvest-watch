@@ -1,6 +1,8 @@
-// The lit cloth behind everything: the lamp, the volcanoes, the rice fields and the red hem. The stage
-// draws it anew for every frame, so the wind can go over the rice, and the picture people share hangs it too.
+// The lit cloth behind everything: the lamp, the volcanoes, the rice fields and the red hem. The stage keeps
+// what stands still on it in one picture and draws the rice anew for every frame, so the wind can go over it.
+// The picture people share hangs the same cloth.
 
+import { shelf } from './kept.ts';
 import { INK } from './puppets.ts';
 import { clamp, type View } from './view.ts';
 
@@ -58,128 +60,160 @@ type Cloth = Pick<View, 'width' | 'height' | 'top' | 'bottom' | 'span'>;
 /** Lights the cloth with the lamp behind it. */
 export function glow(
 	context: CanvasRenderingContext2D,
-	{ width, top, span }: Cloth,
-	colors: string[]
+	{ width, top, bottom, span }: Cloth,
+	colors: string[],
+	low = bottom
 ) {
 	const reach = max(width * 0.6, span * 0.95);
 	const [x, y] = [width / 2, top + span * 0.24];
 	const lamp = context.createRadialGradient(x, y, 0, x, y, reach);
 	[0, 0.24, 0.56, 0.86, 1].forEach((stop, index) => lamp.addColorStop(stop, colors[index]));
 	context.fillStyle = lamp;
-	context.fillRect(0, top, width, span);
+	context.fillRect(0, top, width, low - top);
 }
-/** The last few that stood still. Without a graphics card that light is the slowest thing on the stage. */
-let kept: { key: string; picture: OffscreenCanvas | null }[] = [];
-/** The same light, painted once and kept for as long as nothing about it changes. */
-export function lit(
+/** On the map there's one of it, and one on the little stage. */
+const cloths = shelf(2);
+/** What's painted on the cloth and stands still, all in one picture: its light down to `low`, and `paint` over it. */
+export function painted(
 	context: CanvasRenderingContext2D,
-	cloth: Cloth,
+	view: Cloth,
 	colors: string[],
-	/** How much brighter it is right now, from 0 to 1. A flame is never quite still. */
-	flicker = 0
+	{ name, low, paint }: { name: string; low: number; paint: (on: CanvasRenderingContext2D) => void }
 ) {
-	const { a: scale, e, f } = context.getTransform();
-	const { width, top, span } = cloth;
-	const key = [width, top, span, scale, ...colors].join();
-	let now = kept.find((one) => one.key === key);
-	if (!now) {
-		// On the way from one place to another every moment has its own light, so that isn't kept.
-		now = { key, picture: null };
-		kept = [...kept.slice(-2), now];
-		glow(context, cloth, colors);
-	} else {
-		if (!now.picture) {
-			now.picture = new OffscreenCanvas(ceil(width * scale), ceil(span * scale));
-			const paint = now.picture.getContext('2d') as unknown as CanvasRenderingContext2D;
-			paint.scale(scale, scale);
-			glow(paint, { ...cloth, top: 0 }, colors);
-		}
-		context.save();
-		context.setTransform(1, 0, 0, 1, round(e), round(f + top * scale));
-		context.drawImage(now.picture, 0, 0);
-		context.restore();
-	}
-	if (!flicker) return;
-	context.save();
-	context.globalAlpha *= flicker;
-	context.fillStyle = colors[0];
-	context.fillRect(0, top, width, span);
-	context.restore();
+	const { width, top, bottom } = view;
+	cloths(context, `${name} ${colors}`, [0, top, width, bottom], (on) => {
+		// Nobody sees the threads while everything moves, only that they make it a little darker.
+		const moving = on === context;
+		glow(on, view, moving ? colors.map((color) => mix(color, THREAD, 0.035)) : colors, low);
+		paint(on);
+		if (!moving) weave(on, view, low);
+	});
 }
-
-/** Two volcanoes: slopes that steepen to a broken top. From the hill they're smaller, and stand on the horizon. */
-export function volcanoes(
-	context: CanvasRenderingContext2D,
-	{ width, top, span }: Cloth,
-	colors: string[],
-	{ level, size }: { level: number; size: number } = { level: 0, size: 1 }
-) {
+/** Seen from the hill they're smaller, and stand on the horizon at `level`. */
+interface Hills {
+	level: number;
+	size: number;
+}
+/** The outlines of two volcanoes: slopes that steepen to a broken top. */
+function hills({ width, top, span }: Cloth, { level, size }: Hills) {
 	const wide = max(420, width * 0.36);
-	for (const [middle, peak, share, reach] of [
+	return [
 		[0.74, 0.3, 0.18, wide],
 		[0.36, 0.42, 0.36, wide * 0.8]
-	]) {
+	].map(([middle, peak, share, reach]) => {
 		const [x, y, base] = [width * middle, top + span * peak, top + span * 0.72];
-		context.save();
-		if (level) {
-			context.translate(x, level);
-			context.scale(size, size);
-			context.translate(-x, -(top + span * EYE));
-		}
+		const outline = new Path2D();
+		const slopes = new Path2D();
+		slopes.moveTo(x - reach, base);
+		slopes.bezierCurveTo(x - reach * 0.45, base - 10, x - reach * 0.16, y + 50, x - 26, y);
+		slopes.quadraticCurveTo(x - 8, y + 12, x + 4, y + 5);
+		slopes.quadraticCurveTo(x + 14, y - 4, x + 24, y + 2);
+		slopes.bezierCurveTo(x + reach * 0.18, y + 55, x + reach * 0.5, base - 12, x + reach, base);
+		const from = level ? level - (top + span * EYE) * size : 0;
+		outline.addPath(slopes, { a: size, d: size, e: x * (1 - size), f: from });
+		return { outline, share };
+	});
+}
+export function volcanoes(
+	context: CanvasRenderingContext2D,
+	view: Cloth,
+	colors: string[],
+	where: Hills = { level: 0, size: 1 }
+) {
+	for (const { outline, share } of hills(view, where)) {
 		context.fillStyle = mix(colors[2], colors[3], share) + '99';
-		context.beginPath();
-		context.moveTo(x - reach, base);
-		context.bezierCurveTo(x - reach * 0.45, base - 10, x - reach * 0.16, y + 50, x - 26, y);
-		context.quadraticCurveTo(x - 8, y + 12, x + 4, y + 5);
-		context.quadraticCurveTo(x + 14, y - 4, x + 24, y + 2);
-		context.bezierCurveTo(x + reach * 0.18, y + 55, x + reach * 0.5, base - 12, x + reach, base);
-		context.fill();
-		context.restore();
+		context.fill(outline);
 	}
+}
+/** Draws only what the volcanoes don't hide. */
+export function behindHills(
+	context: CanvasRenderingContext2D,
+	view: Cloth,
+	where: Hills,
+	draw: () => void
+) {
+	context.save();
+	for (const { outline } of hills(view, where)) {
+		const sky = new Path2D();
+		sky.rect(-view.width, 0, view.width * 3, view.height);
+		sky.addPath(outline);
+		context.clip(sky, 'evenodd');
+	}
+	draw();
+	context.restore();
 }
 /** Where the horizon is for someone standing in the village, as a share of the cloth. */
 export const EYE = 0.61;
 
-/** The rice in front, with the wind going over it in gusts. It comes up to eye level as `rise` gets to 1. */
-export function paddies(
-	context: CanvasRenderingContext2D,
-	{ width, height, top, span }: Cloth,
-	colors: string[],
-	{ clock = 0, rise = 1 }: { clock?: number; rise?: number } = {}
-) {
+interface Rice {
+	clock?: number;
+	/** It comes up to eye level as this gets to 1. */
+	rise?: number;
+}
+const rows = ({ width, top, span }: Cloth, colors: string[], rise = 1) =>
 	[
 		[EYE, 20, 0.12],
 		[0.72, 17, 0.42],
 		[0.84, 12, 0.74]
-	].forEach(([share, wave, dark], layer) => {
+	].map(([share, wave, dark], layer) => {
 		const low = top + span * share + (1 - rise) * span * (0.42 + layer * 0.12);
-		const edge = (x: number) => low + sin((x / width) * 7 + layer * 1.9) * wave * 0.7;
-		context.fillStyle = context.strokeStyle = mix(colors[3], mix(colors[4], INK, 0.35), dark);
+		return {
+			color: mix(colors[3], mix(colors[4], INK, 0.35), dark),
+			edge: (x: number) => low + sin((x / width) * 7 + layer * 1.9) * wave * 0.7
+		};
+	});
+/** The fields in front, without what grows on them. */
+export function fields(
+	context: CanvasRenderingContext2D,
+	view: Cloth,
+	colors: string[],
+	{ rise }: Rice = {}
+) {
+	const { width, height } = view;
+	for (const { color, edge } of rows(view, colors, rise)) {
+		context.fillStyle = color;
 		context.beginPath();
 		context.moveTo(0, height);
 		for (let x = 0; x <= width + 30; x += 30) context.lineTo(x, edge(x));
 		context.lineTo(width, height);
 		context.fill();
-		context.lineCap = 'round';
-		context.lineWidth = 2.4;
+	}
+}
+/** The rice on the fields, with the wind going over it in gusts. */
+export function rice(
+	context: CanvasRenderingContext2D,
+	view: Cloth,
+	colors: string[],
+	{ clock = 0, rise }: Rice = {}
+) {
+	for (const [layer, { color, edge }] of rows(view, colors, rise).entries()) {
+		context.fillStyle = color;
 		context.beginPath();
-		for (let blade = 0; blade * 24 < width; blade++) {
+		// Filled, because lines take three times as long.
+		for (let blade = 0; blade * 24 < view.width; blade++) {
 			const x = blade * 24 + 6;
 			// The same for this blade every time.
 			const chance = abs(sin(blade * 12.9898 + layer * 78.233) * 43758.5453) % 1;
 			const wind = max(0, sin(clock * 1.2 - blade * 0.16 + layer)) ** 2 * 9;
 			const gust = clock ? wind + sin(clock * 2.3 + blade) * 1.2 : 0;
 			const [lean, tall] = [6 + chance * 6 + gust, 14 + chance * 11 - gust * 0.25];
-			context.moveTo(x, edge(x) + 4);
-			context.quadraticCurveTo(x + 1, edge(x) - tall * 0.6, x + lean, edge(x) - tall);
+			const foot = edge(x);
+			context.moveTo(x - 1.6, foot + 4);
+			context.quadraticCurveTo(x - 0.4, foot - tall * 0.6, x + lean, foot - tall);
+			context.quadraticCurveTo(x + 2.8, foot - tall * 0.56, x + 1.8, foot + 4);
 		}
-		context.stroke();
-	});
+		context.fill();
+	}
 }
 
+const THREAD = '#3a120a';
 const weaves = new Map<number, CanvasPattern>();
-/** The threads of the cloth, over everything painted on it. They lie on whole pixels, which is much quicker. */
-export function weave(context: CanvasRenderingContext2D, { width, top, span }: Cloth) {
+/** The threads of the cloth, over what's painted on it. They lie on whole pixels, which is much quicker. */
+export function weave(
+	context: CanvasRenderingContext2D,
+	{ width, top, bottom }: Pick<Cloth, 'width' | 'top' | 'bottom'>,
+	low = bottom
+) {
 	const { a: scale, e, f } = context.getTransform();
 	const apart = max(2, round(4 * scale));
 	let pattern = weaves.get(apart);
@@ -187,7 +221,7 @@ export function weave(context: CanvasRenderingContext2D, { width, top, span }: C
 		const patch = new OffscreenCanvas(apart, apart);
 		const paint = patch.getContext('2d')!;
 		const thick = max(1, round(apart * 0.35));
-		paint.fillStyle = '#3a120a0c';
+		paint.fillStyle = `${THREAD}0c`;
 		paint.fillRect(0, 0, apart, thick);
 		paint.fillRect(0, 0, thick, apart);
 		pattern = context.createPattern(patch, 'repeat')!;
@@ -197,7 +231,7 @@ export function weave(context: CanvasRenderingContext2D, { width, top, span }: C
 	context.save();
 	context.setTransform(1, 0, 0, 1, round(e), round(f + top * scale));
 	context.fillStyle = pattern;
-	context.fillRect(0, 0, ceil(width * scale), ceil(span * scale));
+	context.fillRect(0, 0, ceil(width * scale), ceil((low - top) * scale));
 	context.restore();
 }
 
@@ -235,7 +269,8 @@ export function scenery(
 	paint.scale(scale, scale);
 	glow(paint, cloth, colors);
 	volcanoes(paint, cloth, colors);
-	paddies(paint, cloth, colors);
+	fields(paint, cloth, colors);
+	rice(paint, cloth, colors);
 	weave(paint, cloth);
 	hem(paint, cloth);
 	return { picture, light: lightOf(colors), rim: rimOf(colors) };
