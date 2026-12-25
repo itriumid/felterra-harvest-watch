@@ -1,11 +1,17 @@
 <script lang="ts">
 	import { focused } from '#lib/focus.js';
 	import { LESSON_STEPS, session } from '#lib/session.svelte.js';
+	import { comes, leaves } from '#lib/ways.js';
 
 	const step = $derived(session.lessonStep);
 </script>
 
-<div class="cut lesson" role="status">
+<div
+	class="cut lesson"
+	role="status"
+	in:comes|global={{ down: '260%', wait: 0.3 }}
+	out:leaves|global={{ down: '260%' }}
+>
 	<span>
 		{#if session.lessonMissed}
 			That works, but it ends the chain. Look for the word that starts with <b>{'RDKE'[step]}</b>.
@@ -36,7 +42,7 @@
 	.lesson {
 		--face: #fbdc9c;
 		position: absolute;
-		inset: auto 1rem 8.5rem;
+		inset: auto 1rem calc(var(--crowd) * 0.12);
 		margin-inline: auto;
 		width: fit-content;
 		max-width: 34rem;
@@ -61,8 +67,8 @@
 	}
 	@media (max-width: 40rem) {
 		.lesson {
-			inset-block-end: 4.5rem;
-			font-size: 1rem;
+			font-size: 0.9375rem;
+			line-height: 1.4;
 			padding: 0.7rem 1.1rem;
 			gap: 0.9rem;
 		}
