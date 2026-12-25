@@ -269,6 +269,16 @@ test('the book that is open shows when the keyboard is on it', async ({ page }) 
 	await expect(book).toHaveCSS('outline-color', 'rgb(255, 243, 220)');
 });
 
+test('a scroll that arrives after leaving the library does no harm', async ({ page }) => {
+	await page.goto('/harvest-watch/wiki');
+	const library = (await page.locator('.wiki').elementHandle())!;
+	await page.getByRole('link', { name: 'Back to the game' }).click();
+	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+	expect(await library.evaluate((one) => one.isConnected)).toBe(false);
+	// Every test fails on an error in the page.
+	await library.evaluate((one) => one.dispatchEvent(new Event('scroll')));
+});
+
 test('the wiki meets level AA', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/harvest-watch/wiki#swarm');

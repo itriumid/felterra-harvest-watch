@@ -10,7 +10,7 @@
 	/** What's open in each chapter. */
 	const opened = $state(Object.fromEntries(CHAPTERS.map(({ id, entries }) => [id, entries[0].id])));
 	let reading = $state(CHAPTERS[0].id);
-	let page: HTMLElement;
+	let page: HTMLElement | undefined;
 
 	async function open(chapter: Chapter, id: string) {
 		opened[chapter.id] = id;
@@ -31,6 +31,8 @@
 	}
 	/** The chapter being read is the last one that has reached the top. */
 	function mark() {
+		// The last scroll can still arrive when the reader has already left.
+		if (!page?.isConnected) return;
 		const reached = CHAPTERS.filter(
 			({ id }) => document.getElementById(id)!.getBoundingClientRect().top < innerHeight * 0.35
 		);
