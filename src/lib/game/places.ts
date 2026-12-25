@@ -248,7 +248,7 @@ export function smallPavilion(context: CanvasRenderingContext2D, spot: Spot, tim
 		});
 		const inside = { x: 428, y: FAR_HALL.bottom - FLOOR, scale: 1.42, light };
 		elder(context, inside, time);
-		still(context, `pavilion ${light}`, [-108, -490, 1608, 654], (paint) => {
+		still(context, `pavilion ${light}`, [-112, -580, 1612, 654], (paint) => {
 			pavilion.pillars(paint, FAR_HALL, light);
 			pavilion.roof(paint, FAR_HALL, light);
 		});
