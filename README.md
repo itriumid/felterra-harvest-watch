@@ -25,7 +25,12 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 - `words.ts`: the words
 - `nights.ts`: the tales, and how one telling is made from a number
 - `rules.ts`: the whole game without a screen; a recorded run plays back to the same score, which is how a server will check it
-- `stage.ts`, `scenery.ts`, `puppets.ts`, `charms.ts`: the drawing, and `picture.ts` for the one people share
+- `stage.ts`: everything that's drawn, sixty times a second, on what `scenery.ts` paints; `picture.ts` draws the one people share
+- `village.ts`, `places.ts`, `trips.ts`: the map, what stands on it, and the ways between its places
+- `life.ts`, `cats.ts`: who walks around there, the birds and the clouds
+- `crew.ts`: the cats who put the upgrades to work
+- `kept.ts`: pictures of what stands still, so it's only painted once
+- `puppets.ts`, `shadows.ts`, `seats.ts`, `charms.ts`: the guests on the cloth, on their way to it and in front of it, and the upgrades' pictures
 - `sound.ts`: the sounds, made in the browser
 - `music.ts`: placeholder music, kept apart so a musician's work can replace it whole
 - `typists.ts`: the stand-in players
@@ -40,7 +45,9 @@ Around it:
 
 - `src/lib/session.svelte.ts`: which screen is up, the run being played, and the loop that moves it on
 - `src/lib/kit.ts`: what each upgrade is doing right now, in words
-- `src/lib/lamp.ts`: how one screen goes dark as the next lights up
+- `src/lib/ways.ts`, `lamp.ts`: how a screen moves along with the stage, and how what's said over it lights up
+- `src/lib/pointing.ts`: what's pointed at, with the mouse or the keyboard
+- `src/lib/door.ts`: where the way from the map to the wiki leads
 - `src/lib/share.ts`: sending the picture of a run to friends
 - `src/lib/online.ts`: asking the server for runs, and having them checked
 - `src/lib/board.svelte.ts`, `turnstile.ts`: the board, signing in and the bot check, as the page sees them

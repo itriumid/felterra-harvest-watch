@@ -1,9 +1,9 @@
-// Draws the night: the lit cloth, the terraces, the guests and their words, the chain's thread and
-// whoever is listening. It only looks at the run; the rules never depend on it.
+// Draws the night: the village and its places, and in a run the guests and their words, the chain's
+// thread and whoever is listening. It only looks at the run; the rules never depend on it.
 import {
-	ECHO_RESTS,
 	FAR,
-	LIT,
+	GONG,
+	GREEDY,
 	SACKS,
 	links,
 	promised,
@@ -14,10 +14,43 @@ import {
 	type Happening,
 	type Run
 } from './rules.ts';
-import { cat, puppet, granary, sack, listener, INK, TOP, type Figure } from './puppets.ts';
+import {
+	bandEnd,
+	FETCHED,
+	hands,
+	hire,
+	players,
+	sackAt,
+	sacks,
+	spotOf,
+	store,
+	threadFrom,
+	under,
+	wave,
+	type Crew
+} from './crew.ts';
 import { emblem } from './charms.ts';
-import { DAWN, mix, scenery } from './scenery.ts';
+import { live } from './life.ts';
 import { seeded, type Finale, type Kind } from './nights.ts';
+import { INK, puppet, sack, TOP, type Figure } from './puppets.ts';
+import { DAWN, lightOf, rimOf, skyAt } from './scenery.ts';
+import { ROWS, seatAt, seatsAcross, sit } from './seats.ts';
+import { shadow } from './shadows.ts';
+import {
+	arrived,
+	between,
+	cameraTo,
+	land,
+	LANDS,
+	lastsFor,
+	momentOf,
+	turned,
+	type Scene,
+	type Trip,
+	type Where
+} from './trips.ts';
+import { clamp, eased, lerp, placed, travels, viewOf, type View } from './view.ts';
+import { hang, layoutOf, type Box as Sign, type Spot } from './village.ts';
 
 const CREAM = '#fff3dc';
 const GOLD = '#ffc04d';
@@ -32,8 +65,11 @@ const LANES: Record<Kind, number[]> = {
 	boar: [0.79],
 	rhino: [0.73]
 };
-
-const ease = (share: number) => 1 - (1 - Math.min(1, Math.max(0, share))) ** 4;
+/** Where the lesson's guests are, as shares of the cloth. The Elder has the other side. */
+const TAUGHT: Record<'wide' | 'tall', Partial<Record<Kind, [x: number, y: number]>>> = {
+	wide: { crow: [0.6, 0.55], monkey: [0.79, 0.72] },
+	tall: { crow: [0.62, 0.45], monkey: [0.74, 0.7] }
+};
 
 /** What a charm says when it does its work. The rest only flare up. */
 const SAYS: Partial<Record<Charm, string>> = {
@@ -44,20 +80,16 @@ const SAYS: Partial<Record<Charm, string>> = {
 	echo: 'Echo'
 };
 
-/** Seconds the title's company takes to walk off, and the lamp to go down. */
-const [WALK_OFF, DIMS] = [0.45, 0.38];
-/** Seconds a sack takes to come back. */
-const HOPS = 0.75;
-/** The most listeners drawn. Even on a wide screen the rows are full long before, and newer ones sit in front. */
-const SEATS = 240;
+/** Seconds a guest takes to come up to the cloth, and to leave it for a seat. */
+const [COMES, LEAVES] = [0.75, 0.75];
 /** What's told while the swarm passes, and from which second. */
 const FLIGHT: [number, string][] = [
 	[0, 'A great flock is flying south.'],
 	[2, 'The cats carry the rice away, to be safe.'],
 	[5.2, 'They only pass over. Catch any words you can.']
 ];
-/** How fast a cat goes, how fast with a sack, and how long after the first words they come. */
-const [LIGHT, LADEN, COMING] = [480, 270, 1.3];
+/** How long after the first words the cats come. */
+const COMING = 1.3;
 
 interface Place {
 	x: number;
@@ -71,7 +103,7 @@ interface Point {
 	x: number;
 	y: number;
 }
-/** Something passing: a guest leaving, a mark floating up, a wave, or a thread between two guests. */
+/** Something passing: a guest leaving, a mark floating up, or a thread between two guests. */
 type Passing = { from: number; lasts: number } & (
 	| { is: 'guest'; guest: Guest; place: Place; to?: Point; sack?: boolean; on?: boolean }
 	| {
@@ -83,65 +115,50 @@ type Passing = { from: number; lasts: number } & (
 			gold?: boolean;
 			earned?: boolean;
 	  }
-	| { is: 'wave'; x: number; y: number }
 	| { is: 'thread'; x: number; y: number; to: Point }
-	| { is: 'scarecrow' }
 	| { is: 'tap'; x: number; y: number }
 );
 interface Box extends Point {
 	width: number;
 	height: number;
 }
-interface View {
-	width: number;
-	height: number;
-	unit: number;
-	tall: boolean;
-	scale: number;
-	top: number;
-	bottom: number;
-	span: number;
-	size: number;
-	door: number;
-	legible: number;
-}
 /** Who was where just before something happened, and the chain they left. */
 export interface Before {
 	guests: Map<number, Guest>;
 	chain: string[];
 }
-/** How a telling opens: the title's company walks off, the lamp goes down first, or it's dark already. */
-interface Lamp {
-	company?: boolean;
-	dims?: boolean;
-	dark?: boolean;
-}
 export type Stage = NonNullable<ReturnType<typeof makeStage>>;
 
-export function makeStage(canvas: HTMLCanvasElement) {
+export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => void }) {
 	const context = canvas.getContext('2d', { alpha: false })!;
 	const calm = matchMedia('(prefers-reduced-motion: reduce)');
-	let view: View = {
-		width: 0,
-		height: 0,
-		unit: 1,
-		tall: false,
-		scale: 1,
-		top: 14,
-		bottom: 0,
-		span: 0,
-		size: 1,
-		door: 270,
-		legible: 16
-	};
-	let backdrop: { picture: OffscreenCanvas; shade: number; light: string; rim: string } | null =
-		null;
-	let sky = 0;
+	let view: View = viewOf(0, 0, 1);
 	let clock = 0;
+	let sky = 0;
+
+	/** Where the stage is, and the way it's on. */
+	let where: Where = 'map';
+	let trip: Trip | null = null;
+	const isNear = (place: Where) => [where, trip?.from, trip?.to].includes(place);
+	/** The last picture of a trip that was left for a third place. It fades while the new one begins. */
+	let left: { picture: OffscreenCanvas; at: number } | null = null;
+	/** The place on the map that was chosen last, and the one that's pointed at. */
+	let aim: Spot = 'play';
+	let pointed: Spot | null = null;
+	/** What the Elder offers between two scenes. */
+	let offers: readonly Charm[] = [];
+	let wanted: Charm | null = null;
+	let taken: Charm | null = null;
+
+	/** The run that was drawn last. On the way home it's still the one that's left behind. */
+	let told: Run | null = null;
+	/** The cats who work in it, and the number they come from. */
+	let hired = { seed: 0, looks: hire(0) };
 	let going: Passing[] = []; // guests on their way out of the play, and short-lived marks
-	let seats: { kind: Kind | 'cat'; from: number }[] = [];
-	/** When each last guest came in. */
-	const arrived = new Map<number, number>();
+	let seats: { kind: Kind; from: number }[] = [];
+	/** When each guest came in. */
+	const born = new Map<number, number>();
+	const bornAt = (id: number) => born.get(id) ?? born.set(id, clock).get(id)!;
 	/** Who plays the last guest tonight. */
 	let last: Finale = 'rhino';
 	const figure = (kind: Kind): Figure => (kind === 'rhino' ? last : kind);
@@ -149,54 +166,36 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	let held: { word: number; from: number } | null = null; // the last word the kite holds on to
 	let caught: { word: number; from: number } | null = null; // the word the loose knot tied on
 	let doubled: { word: number; from: number } | null = null; // a long word that counted twice
-	let cakes = 0; // where the rice cakes stand
-	let hop: { sack: number; from: number } | null = null; // a sack on its way back from the rice cakes
+	let fetched: { sack: number; from: number } | null = null; // a sack on its way back
 	/** When the cats came for the rice, and when they brought it back. */
 	let haul: { from: number; home: number | null } | null = null;
 	let spoken: Point | null = null; // where the last finished word was
-	let lamp: ({ from: number } & Lamp) | null = null; // since it last went down or came up
-	const gained = new Map<Charm, Point & { from: number }>(); // when each charm was taken, and from where on the page
 	const flares = new Map<Charm, number>(); // when each charm last did something
+	const turns = new Map<Charm, number>(); // and how often it has
+	let beat = { letters: 0, from: -9 }; // the last letter the drum was beaten for
 	const pushed = new Map<number, { by: number; from: number }>(); // guests still sliding back from a push
 	let missed: { letter: string; id: number | null; from: number } | null = null; // the last wrong letter, and the word it was meant for
 	const lifts = new Map<number, number>(); // how far each word is nudged up, so words never cover each other
 
+	/** Fits the drawing to the canvas. Says whether that emptied it. */
 	function measure() {
 		const { clientWidth, clientHeight } = canvas;
 		// Mid-resize a page can have no size at all: keep the last one until it does.
-		if (clientWidth < 2 || clientHeight < 2) return;
+		if (clientWidth < 2 || clientHeight < 2) return false;
 		const density = Math.min(2, devicePixelRatio || 1);
 		const pixels = [clientWidth, clientHeight].map((side) => Math.round(side * density));
 		// Setting a canvas's size empties it, even to the size it has, and that would show for a frame.
-		if (view.width && canvas.width === pixels[0] && canvas.height === pixels[1]) return;
-		const tall = clientWidth < clientHeight * 1.15;
-		const unit = tall ? clientWidth / 780 : Math.min(clientWidth / 1500, clientHeight / 780);
-		const [width, height] = [clientWidth / unit, clientHeight / unit];
-		const crowd = tall ? 104 : 128;
-		const [top, bottom] = [14, height - crowd];
-		const span = bottom - top;
-		view = {
-			width,
-			height,
-			unit,
-			tall,
-			top,
-			bottom,
-			span,
-			scale: unit * density,
-			size: (tall ? 0.8 : 1) * Math.min(1, span / 600),
-			door: tall ? 190 : 270,
-			legible: 16 / unit // no word is ever smaller than 16 pixels
-		};
+		if (view.width && canvas.width === pixels[0] && canvas.height === pixels[1]) return false;
+		view = viewOf(clientWidth, clientHeight, density);
 		[canvas.width, canvas.height] = pixels;
-		backdrop = null;
+		sized();
+		return true;
 	}
 	/** Paints the last picture once more. */
 	let again = () => {};
 	// A new size empties the canvas, and the next frame would come one too late to hide it.
 	const observer = new ResizeObserver(() => {
-		measure();
-		if (!backdrop) again();
+		if (measure()) again();
 	});
 	observer.observe(canvas);
 	measure();
@@ -222,65 +221,6 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		])
 			context.lineTo(px, py);
 		context.closePath();
-	}
-
-	/** The rice cakes send a sack over to its place. */
-	function hopping(
-		x: number,
-		y: number,
-		{ back, scale, light }: { back: number; scale: number; light: string }
-	) {
-		const from = placeFor(cakes);
-		context.save();
-		context.translate(
-			from.x + (x - from.x) * back,
-			from.y + (y - from.y) * back - Math.sin(back * Math.PI) * 190
-		);
-		context.rotate((back - 1) * 0.5);
-		sack(context, { x: 0, y: 0, scale, light, full: true });
-		context.restore();
-	}
-
-	/** The rice by the granary. While the swarm passes, the cats carry it off to the left and back again. */
-	function rice(count: number, light: string) {
-		const { tall, bottom } = view;
-		const scale = tall ? 0.78 : 0.9;
-		for (let index = 0; index < SACKS; index++) {
-			const stands = tall ? 40 + index * 50 : 278 + index * 56;
-			const y = bottom - 34;
-			const back = hop?.sack === index ? (clock - hop.from) / HOPS : 1;
-			const full = index < count && back >= 1;
-			const put = (x: number, up = 0) => sack(context, { x, y: y - up, scale, light, full: true });
-			if (!haul || !full) {
-				sack(context, { x: stands, y, scale, light, full });
-				if (back < 1) hopping(stands, y, { back, scale, light });
-				continue;
-			}
-			const away = haul.home === null;
-			if (calm.matches) {
-				if (!away) put(stands);
-				continue;
-			}
-			const time = clock - (haul.home ?? haul.from + COMING) - index * 0.14;
-			// The way is shorter on a tall screen, so they take their time.
-			const [empty, loaded] = tall ? [LIGHT / 2, LADEN / 2] : [LIGHT, LADEN];
-			const reach = (stands + 70) / (away ? empty : loaded);
-			const there = time >= reach;
-			// Out with empty paws and back laden, or the other way around.
-			const x = there
-				? stands - (time - reach) * (away ? loaded : empty)
-				: Math.max(0, time) * (away ? empty : loaded) - 70;
-			const laden = away === there;
-			if (away ? !there : there) put(stands);
-			if (x < -100) continue;
-			const step = Math.abs(Math.sin(clock * 9 + index)) * 5;
-			if (laden) put(x + (there ? 24 : -24) * scale, 34 + step);
-			context.save();
-			context.translate(x, y - 24 * scale - step);
-			if (!there) context.scale(-1, 1);
-			cat(context, { x: 0, y: 0, scale, light, sway: clock * 9 + index });
-			context.restore();
-		}
 	}
 
 	/** The rest of the swarm, far off and without words: long skeins crossing the whole sky. */
@@ -341,8 +281,11 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	function placeOf(guest: Pick<Guest, 'id' | 'kind' | 'at' | 'lane'>): Place {
 		const { width, door, top, span, size } = view;
 		const push = pushed.get(guest.id);
-		const share = (guest.at + (push ? push.by * (1 - ease((clock - push.from) / 0.7)) : 0)) / FAR;
+		const share = (guest.at + (push ? push.by * (1 - eased((clock - push.from) / 0.7)) : 0)) / FAR;
 		const still = calm.matches ? 0 : 1;
+		const since = clock - bornAt(guest.id);
+		// Whoever is carried to the cloth holds still until they're there, and then walks at their own pace.
+		const walked = Math.max(0, since - (guest.kind === 'rhino' ? 0 : COMES));
 		const bob =
 			guest.kind === 'crow'
 				? Math.sin(clock * 2.6 + guest.id) * 7
@@ -351,16 +294,18 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		// walk in from outside first.
 		let edge = width + 40;
 		if (guest.kind === 'rhino') {
-			const since = clock - (arrived.get(guest.id) ?? arrived.set(guest.id, clock).get(guest.id)!);
-			const inside = calm.matches ? 1 : ease(since / 1.6);
+			const inside = calm.matches ? 1 : eased(since / 1.6);
 			edge -= inside * (40 + SIZE.rhino * size * (view.tall ? 130 : 175));
 		}
+		// The lesson's guests have their own places in the pavilion, and the thread hangs lower there.
+		const taught = where === 'learn' ? TAUGHT[view.tall ? 'tall' : 'wide'][guest.kind] : undefined;
+		const level = top + span * (taught?.[1] ?? LANES[guest.kind][guest.lane]);
 		return {
-			x: door + share * (edge - door),
-			y: top + span * LANES[guest.kind][guest.lane] + bob * still,
-			level: top + span * LANES[guest.kind][guest.lane], // without the bobbing, so words hold still to be read
+			x: taught ? width * taught[0] : door + share * (edge - door),
+			y: level + bob * still,
+			level, // without the bobbing, so words hold still to be read
 			scale: SIZE[guest.kind] * size,
-			sway: (clock * 3 + guest.id * 1.7) * still,
+			sway: walked * (3 + (guest.id % 5) * 0.12) * still,
 			tilt: guest.kind === 'crow' ? Math.sin(clock * 1.4 + guest.id) * 0.06 * still : 0
 		};
 	}
@@ -468,6 +413,23 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		return { x: x + 4, y: y + height / 2, paint };
 	}
 
+	/** How the chain's thread hangs: where it begins, how far apart its words are, and how many are in sight. */
+	function thread() {
+		const { tall, top, span, width } = view;
+		const taught = where === 'learn';
+		return {
+			x: taught ? width * (tall ? 0.14 : 0.13) : threadFrom(view, told?.charms ?? []),
+			y: top + (taught ? span * (tall ? 0.24 : 0.29) : 58),
+			gap: tall ? 128 : 138,
+			count: tall ? 4 : 6
+		};
+	}
+	/** Where a word is on the thread, counted from its beginning. */
+	function knotAt(index: number): Point {
+		const { x, y, gap } = thread();
+		return { x: x + index * gap, y: y + Math.sin(index * 1.3) * 7 };
+	}
+
 	/** The chain's last words, strung from the granary's roof. */
 	function garland(
 		words: string[],
@@ -478,27 +440,21 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		if (!words.length) return [];
 		const current = toward !== undefined;
 		const slack = current && caught && !calm.matches ? slackness(clock - caught.from) : 0;
-		const count = view.tall ? 4 : 6;
-		const shown = words.slice(-count);
-		const [startX, gap] = [view.tall ? 74 : 110, view.tall ? 128 : 138];
-		const points = shown.map((word, index) => ({
-			word,
-			x: startX + (index + after) * gap,
-			y:
-				view.top +
-				58 +
-				Math.sin((index + after) * 1.3) * 7 +
-				drop * (1 + index * 0.35) +
-				slack * (index === shown.length - 1 ? 40 : index * 5)
-		}));
+		const { gap } = thread();
+		const shown = words.slice(-thread().count);
+		const points = shown.map((word, index) => {
+			const { x, y } = knotAt(index + after);
+			const pulled = slack * (index === shown.length - 1 ? 40 : index * 5);
+			return { word, x, y: y + drop * (1 + index * 0.35) + pulled };
+		});
 		context.globalAlpha = alpha;
-		const thread = new Path2D();
+		const string = new Path2D();
 		points.forEach(({ x, y }, index) =>
-			index ? thread.quadraticCurveTo(x - gap / 2, y + 20, x, y) : thread.moveTo(x, y)
+			index ? string.quadraticCurveTo(x - gap / 2, y + 20, x, y) : string.moveTo(x, y)
 		);
 		if (toward) {
 			const last = points[points.length - 1];
-			thread.quadraticCurveTo(
+			string.quadraticCurveTo(
 				(last.x + toward.x) / 2,
 				Math.max(last.y, toward.y) + 34,
 				toward.x,
@@ -508,10 +464,10 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		context.lineCap = 'round';
 		context.strokeStyle = '#1d100e';
 		context.lineWidth = 9;
-		context.stroke(thread);
+		context.stroke(string);
 		context.strokeStyle = GOLD;
 		context.lineWidth = 5;
-		context.stroke(thread);
+		context.stroke(string);
 		if (current) ties(points, words.length - shown.length);
 		context.font = `600 ${Math.max(view.tall ? 25 : 22, view.legible * 0.75)}px ${WORDS}`;
 		context.textAlign = 'center';
@@ -578,7 +534,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			const place = before(caught.word);
 			if (share < 1 && place) {
 				context.globalAlpha = Math.min(1, (1 - share) * 4);
-				const pull = calm.matches ? 1 : ease((share - 0.15) / 0.3);
+				const pull = calm.matches ? 1 : eased((share - 0.15) / 0.3);
 				emblem(context, 'knot', { ...place, scale: 1 - pull * 0.45, light: CREAM });
 				context.globalAlpha = 1;
 			} else if (share >= 1) caught = null;
@@ -603,188 +559,6 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		}
 	}
 
-	/** The kite comes over to hold the links it saved, and goes back to its place. */
-	function kite(run: Run, points: Point[]) {
-		if (!held) return;
-		const share = (clock - held.from) / 1.9;
-		if (share >= 1) return void (held = null);
-		const hidden = run.chain.length - points.length;
-		const end = points[held.word - hidden];
-		if (!end) return;
-		const near = calm.matches
-			? 1
-			: ease(share / 0.35) * (1 - Math.max(0, (share - 0.72) / 0.28) ** 2);
-		const fade = Math.min(1, (1 - share) * 4);
-		const from = placeFor(run.charms.indexOf('kite'));
-		const rest = { x: end.x + (view.tall ? 70 : 90), y: end.y + 100 };
-		const [x, y] = [from.x + (rest.x - from.x) * near, from.y + (rest.y - from.y) * near];
-		context.globalAlpha = fade;
-		// A ring around each knot it holds.
-		context.strokeStyle = CREAM;
-		context.lineWidth = 4;
-		for (const point of points.slice(0, held.word - hidden + 1)) {
-			context.beginPath();
-			context.arc(point.x, point.y, 13, 0, 7);
-			context.stroke();
-		}
-		context.strokeStyle = INK;
-		context.lineWidth = 3;
-		context.beginPath();
-		context.moveTo(x, y);
-		context.quadraticCurveTo((x + end.x) / 2, Math.max(y, end.y) + 24, end.x, end.y);
-		context.stroke();
-		emblem(context, 'kite', {
-			x,
-			y,
-			scale: view.tall ? 0.9 : 1.1,
-			light: CREAM,
-			time: calm.matches ? 0 : clock * 2
-		});
-		context.globalAlpha = 1;
-	}
-
-	/** The scarecrow comes up out of the field at the door, and goes down again. */
-	function scarecrow(from: number, light: string) {
-		const since = clock - from;
-		const up = calm.matches ? 1 : ease(since / 0.4) * (1 - Math.max(0, (since - 1.4) / 0.4) ** 2);
-		const ground = view.bottom - 104;
-		const scale = 1.75 * view.size;
-		context.save();
-		context.beginPath();
-		context.rect(0, view.top, view.width, ground - view.top);
-		context.clip();
-		emblem(context, 'scarecrow', {
-			x: view.door + 14,
-			y: ground - 54 * scale + (1 - up) * 116 * scale,
-			scale,
-			light,
-			time: calm.matches ? 0 : clock * 2
-		});
-		context.restore();
-	}
-
-	function seatFor(index: number) {
-		const { width, tall } = view;
-		const across = Math.max(6, Math.floor(width / (tall ? 88 : 92)));
-		const row = Math.floor(index / across) % 3;
-		// Seats fill from the middle out, each row between the heads of the one in front.
-		const order = index % across;
-		const seat = Math.floor(across / 2) + (order % 2 ? -1 : 1) * Math.ceil(order / 2);
-		return {
-			x: ((seat + (across % 2 ? 0.5 : 0) + (row % 2) * 0.5) / across) * width,
-			y: view.height - (tall ? 40 : 48) + row * 17,
-			row
-		};
-	}
-
-	/** Where a charm stands once it's taken: beside the sacks, on a small round of lit cloth. */
-	const placeFor = (index: number) => ({
-		x: (view.tall ? 262 : 548) + index * (view.tall ? 88 : 100),
-		y: view.bottom - (view.tall ? 50 : 54),
-		radius: view.tall ? 38 : 42
-	});
-
-	function kit(run: Run, light: string) {
-		run.charms.forEach((charm, index) => {
-			const place = placeFor(index);
-			const flare = Math.max(0, 1 - (clock - (flares.get(charm) ?? -9)) / 0.7);
-			let { x, y, radius } = place;
-			const flight = gained.get(charm);
-			const share = flight ? ease((clock - flight.from) / 0.9) : 1;
-			if (flight && share < 1) {
-				const from = { x: flight.x / view.unit, y: flight.y / view.unit };
-				x = from.x + (x - from.x) * share;
-				y = from.y + (y - from.y) * share - Math.sin(share * Math.PI) * 60;
-				radius *= 1 + (1 - share) * 1.2;
-			}
-			radius *= 1 + flare * 0.22;
-			if (flare) {
-				context.strokeStyle = CREAM;
-				context.globalAlpha = flare;
-				context.lineWidth = 6 * flare;
-				context.beginPath();
-				context.arc(x, y, radius + (1 - flare) * 46, 0, 7);
-				context.stroke();
-				context.globalAlpha = 1;
-			}
-			context.fillStyle = INK;
-			context.beginPath();
-			context.arc(x, y, radius + 4, 0, 7);
-			context.fill();
-			const bright = mix(light, '#fff8e6', 0.35 + flare * 0.5);
-			/** The emblem on its cloth, from the bottom up to this share of it. */
-			const cloth = (color: string, share = 1) => {
-				context.save();
-				context.beginPath();
-				context.rect(x - radius, y + radius - radius * 2 * share, radius * 2, radius * 2 * share);
-				context.clip();
-				context.fillStyle = color;
-				context.beginPath();
-				context.arc(x, y, radius, 0, 7);
-				context.fill();
-				emblem(context, charm, {
-					x,
-					y,
-					scale: (radius / 42) * 0.62,
-					light: color,
-					time: calm.matches ? 0 : clock
-				});
-				context.restore();
-			};
-			// One that's used up goes dark. One that rests lights up again from the bottom.
-			if (!spent(run, charm) || flare) return cloth(bright);
-			cloth(mix(bright, INK, 0.5));
-			if (charm === 'echo') cloth(bright, 1 - run.rest / ECHO_RESTS);
-		});
-	}
-
-	/** Who keeps the title screen company, or how far they've walked off. Small phones have room for fewer. */
-	function company(light: string, away = 0) {
-		const { width, top, span, tall } = view;
-		if (canvas.clientHeight <= 420) return;
-		const cast: [Kind, number, number, number][] = tall
-			? [
-					['crow', 0.8, 0.09, 1],
-					['boar', 0.74, 0.86, 3]
-				]
-			: [
-					['crow', 0.77, 0.24, 1],
-					['monkey', 0.93, 0.62, 2],
-					['boar', 0.83, 0.82, 3]
-				];
-		const room = tall && canvas.clientHeight <= 700 ? 1 : cast.length;
-		cast.slice(0, room).forEach(([kind, x, y, id], index) => {
-			// One after another, slowly at first.
-			const gone = Math.max(0, Math.min(1, (away - index * 0.12) / 0.76)) ** 3;
-			const place = placeOf({ kind, id, at: 0, lane: 0 });
-			puppet(context, kind, {
-				...place,
-				x: width * x + gone * width * 0.5,
-				y: top + span * y - (kind === 'crow' ? gone * 90 : 0),
-				sway: place.sway + gone * 14,
-				light
-			});
-		});
-	}
-
-	/** The lamp going down and coming up again. The words are drawn after it, so they're never in the dark. */
-	function glow(since: number, { dims, dark }: Lamp) {
-		if (!dims && !dark) return;
-		const rises = dims ? since - DIMS : since;
-		const lit =
-			rises < 0 ? 1 - 0.94 * (since / DIMS) ** 2 : 0.06 + 0.94 * ease(rises / (dims ? 0.5 : 0.45));
-		if (lit > 0.995) return;
-		const { width, top, span } = view;
-		const reach = 100 + lit * width * 0.8;
-		const [x, y] = [width / 2, top + span * 0.24];
-		const shadow = context.createRadialGradient(x, y, reach * 0.15, x, y, reach);
-		const deep = (1 - lit) * 0.94;
-		shadow.addColorStop(0, `rgb(20 11 11 / ${deep * 0.35})`);
-		shadow.addColorStop(1, `rgb(20 11 11 / ${deep})`);
-		context.fillStyle = shadow;
-		context.fillRect(0, top, width, span);
-	}
-
 	/** The short texts that float up: what words earned, or everything else. */
 	function marks(earned: boolean) {
 		context.textAlign = 'center';
@@ -801,8 +575,8 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			context.fillStyle = one.gold ? GOLD : INK;
 			const half = context.measureText(one.mark).width / 2 + 12;
 			const x = Math.min(view.width - half, Math.max(half, one.x));
-			context.strokeText(one.mark, x, one.y - ease(share) * 60);
-			context.fillText(one.mark, x, one.y - ease(share) * 60);
+			context.strokeText(one.mark, x, one.y - eased(share) * 60);
+			context.fillText(one.mark, x, one.y - eased(share) * 60);
 			context.globalAlpha = 1;
 		}
 	}
@@ -853,7 +627,7 @@ export function makeStage(canvas: HTMLCanvasElement) {
 				is: 'guest',
 				guest,
 				place: placeOf(guest),
-				to: seatFor(seats.length),
+				to: seatFor(seats.length + 1),
 				from: clock,
 				lasts: 0.75
 			});
@@ -874,49 +648,40 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			going.push({ is: 'guest', guest, place: placeOf(guest), from: clock, lasts: 1.1 });
 		if (event.type === 'broke') {
 			// The words the kite saved stay on the thread, the new one follows them, and the others fall.
-			const seen = before.chain.slice(view.tall ? -4 : -6);
+			const seen = before.chain.slice(-thread().count);
 			const saved = event.kept ? run.chain.length - 1 : 0;
 			// In a long chain the first words were out of sight, and come back as all the others fall.
 			const hidden = before.chain.length - seen.length;
 			const stay = Math.max(0, saved - hidden);
-			const grip = Math.min(saved, view.tall ? 3 : 5) - 1; // where the kite holds on
+			const grip = Math.min(saved, thread().count - 1) - 1; // where the kite holds on
 			fallen = { words: seen.slice(stay), from: clock, after: stay };
 			held = saved ? { word: saved - 1, from: clock } : null;
+			if (held) flares.set('kite', clock);
 			going.push({
 				is: 'mark',
 				mark: event.kept
 					? `The kite kept ${event.kept} of ${event.links}`
 					: `Chain of ${event.links} ended`,
 				// Beside the kite, if it caught any, and not over the links it holds.
-				x: saved
-					? Math.min(
-							view.width - 185,
-							(view.tall ? 74 + 290 : 110 + 310) + grip * (view.tall ? 128 : 138)
-						)
-					: view.tall
-						? 210
-						: 260,
-				y: view.top + (saved ? 215 : 150),
+				x: saved ? Math.min(view.width - 185, knotAt(grip).x + 300) : thread().x + 145,
+				y: thread().y + (saved ? 157 : 92),
 				from: clock,
 				lasts: 1.4
 			});
 		}
 		if (event.type === 'lit') {
 			flares.set(event.charm, clock);
-			const { x, y } = placeFor(run.charms.indexOf(event.charm));
+			turns.set(event.charm, (turns.get(event.charm) ?? 0) + 1);
 			const word = run.chain.length - 1;
-			// Where it does its work, and so where it says it.
-			let place = { x, y: y - 62 };
-			if (event.charm === 'scarecrow') {
-				going.push({ is: 'scarecrow', from: clock, lasts: 1.8 });
-				place = { x: view.door + 14, y: view.bottom - 104 - 245 * view.size };
-			}
+			// It says so where it does its work.
+			const spot = spotOf(view, run.charms, event.charm);
+			let place = { x: spot.x, y: Math.min(spot.y - spot.radius - 26, view.bottom - 26) };
 			if (event.charm === 'knot') {
 				caught = { word, from: clock };
-				const count = Math.min(run.chain.length, view.tall ? 4 : 6);
+				const { count, gap } = thread();
 				place = {
-					x: (view.tall ? 74 : 110) + (count - 1.5) * (view.tall ? 128 : 138),
-					y: view.top + 200
+					x: knotAt(Math.min(run.chain.length, count) - 1).x - gap / 2,
+					y: thread().y + 142
 				};
 			}
 			if (event.charm === 'saga') doubled = { word, from: clock };
@@ -925,11 +690,9 @@ export function makeStage(canvas: HTMLCanvasElement) {
 			if (event.charm === 'cakes') {
 				// Unless the cats are only just bringing the rice home.
 				const busy = haul && (haul.home === null || clock - haul.home < 4);
-				if (!busy && !calm.matches) {
-					hop = { sack: run.sacks - 1, from: clock };
-					cakes = run.charms.indexOf('cakes');
-				}
-				place = { x: view.tall ? 160 : 390, y: view.bottom - 92 };
+				const sack = run.sacks - 1;
+				if (!busy && !calm.matches) fetched = { sack, from: clock };
+				place = { x: sackAt(view, sack), y: view.bottom - 92 };
 			}
 			const says = SAYS[event.charm];
 			if (says)
@@ -941,13 +704,11 @@ export function makeStage(canvas: HTMLCanvasElement) {
 					from: clock,
 					lasts: 1.2
 				});
-			if (event.charm === 'gong') {
-				going.push({ is: 'wave', x, y, from: clock, lasts: 0.9 });
+			if (event.charm === 'gong')
 				for (const one of run.guests) {
 					const was = before.guests.get(one.id);
 					if (was) pushed.set(one.id, { by: was.at - one.at, from: clock });
 				}
-			}
 		}
 		if (event.type === 'echo' && guest && spoken) {
 			const place = placeOf(guest);
@@ -971,6 +732,240 @@ export function makeStage(canvas: HTMLCanvasElement) {
 		}
 	}
 
+	/** Where someone who sat down is. The players have the left side of the strip. */
+	const seatFor = (index: number) => seatAt(view, index, bandFrom());
+	const bandFrom = () => {
+		// In the pavilion the Elder's words are there instead.
+		if (isNear('learn')) return view.tall ? 0 : view.width * 0.7;
+		return told ? bandEnd(view, told.charms) : 0;
+	};
+
+	/** Everyone at work, and how they're doing. */
+	function crewOf(run: Run | null, light: string): Crew {
+		const seed = run?.night.seed ?? hired.seed;
+		if (seed !== hired.seed) hired = { seed, looks: hire(seed) };
+		if (run && run.correct !== beat.letters) beat = { letters: run.correct, from: clock };
+		return {
+			view,
+			light,
+			charms: run?.charms ?? [],
+			looks: hired.looks,
+			calm: calm.matches,
+			time: calm.matches ? 0 : clock,
+			since(charm) {
+				if (calm.matches) return 99;
+				return clock - (charm === 'drum' ? beat.from : (flares.get(charm) ?? -99));
+			},
+			wound(charm) {
+				if (!run) return 0;
+				if (charm === 'gong') return (run.links % GONG) / (GONG - 1);
+				return Math.min(1, run.links / GREEDY);
+			},
+			spent: (charm) => !!run && spent(run, charm),
+			turns: (charm) => (charm === 'drum' ? beat.letters : (turns.get(charm) ?? 0))
+		};
+	}
+
+	/** What stands by the granary: the rice, and whoever looks after it. */
+	function yard(run: Run | null, crew: Crew, seen: boolean) {
+		under(context, crew);
+		store(context, crew);
+		if (run && run.swarm !== null) haul ??= { from: clock - 9, home: null };
+		else if (haul && haul.home === null) haul.home = clock;
+		if (run && seen) skeins();
+		if (fetched && clock - fetched.from > FETCHED) fetched = null;
+		sacks(context, crew, {
+			count: run?.sacks ?? SACKS,
+			back: fetched && { sack: fetched.sack, since: clock - fetched.from },
+			haul: haul && {
+				away: haul.home === null,
+				since: clock - (haul.home ?? haul.from + COMING)
+			}
+		});
+	}
+
+	/** The run on its cloth. Without a run it's only the granary in its fields. */
+	function play(scene: Scene, run: Run | null, seen: boolean) {
+		const light = lightOf(scene.colors);
+		const crew = crewOf(run, light);
+		land(scene, scene.colors);
+		yard(run, crew, seen);
+		if (!run) return;
+		const { x, y } = knotAt(0);
+		if (held && clock - held.from > 1.9) held = null;
+		const end = held && held.word - Math.max(0, run.chain.length - thread().count);
+		const hold = end !== null && end >= 0 ? knotAt(end) : null;
+		hands(context, crew, { thread: [x, y], hold: hold && [hold.x, hold.y] });
+		wave(context, crew);
+		if (!seen) return;
+		people(run, light);
+		if (hold) grips(end!);
+	}
+	/** A ring around each word the kite holds, except the last, which it holds itself. */
+	function grips(end: number) {
+		context.strokeStyle = CREAM;
+		context.lineWidth = 4;
+		for (let index = 0; index < end; index++) {
+			const { x, y } = knotAt(index);
+			context.beginPath();
+			context.arc(x, y, 13, 0, 7);
+			context.stroke();
+		}
+	}
+
+	/** The guests, their words and the chain. */
+	function people(run: Run, light: string) {
+		// The heavy guests are drawn first, so the small ones pass in front.
+		const order: Record<Kind, number> = { rhino: 0, boar: 1, monkey: 2, crow: 3 };
+		const guests = [...run.guests].sort(
+			(first, second) => order[first.kind] - order[second.kind] || second.at - first.at
+		);
+		const places = new Map(guests.map((guest) => [guest.id, placeOf(guest)]));
+		for (const guest of guests) {
+			const place = places.get(guest.id)!;
+			const since = clock - bornAt(guest.id);
+			// The last guest walks in. Everyone else comes up to the cloth from the lamp.
+			if (guest.kind === 'rhino' || calm.matches || since > COMES)
+				puppet(context, figure(guest.kind), { ...place, light });
+			else
+				shadow(context, figure(guest.kind), place, {
+					off: 1 - eased(since / COMES),
+					light,
+					alpha: clamp(since / 0.16)
+				});
+		}
+		for (const one of going) if (one.is === 'guest' && !one.to) leaving(one, light);
+		settling(light);
+		for (const one of going) passing(one);
+		const boxes: Box[] = [];
+		const aimed = target(run);
+		const near = [...run.guests].sort(
+			(first, second) => Number(second === aimed) - Number(first === aimed) || first.at - second.at
+		);
+		const plaques = near.map((guest) =>
+			plaque(guest, places.get(guest.id)!, boxes, run, guest === aimed)
+		);
+		const toward = aimed && links(run, aimed) ? plaques[0] : null;
+		for (const id of lifts.keys()) if (!places.has(id)) lifts.delete(id);
+		if (fallen) {
+			const share = (clock - fallen.from) / 0.8;
+			if (share < 1) garland(fallen.words, share ** 2 * 260, 1 - share, { after: fallen.after });
+			else fallen = null;
+		}
+		garland(run.chain, 0, 1, { toward });
+		// Whatever floats up goes behind the words still to be typed.
+		marks(false);
+		marks(true);
+		// Farthest first, so the word being typed is always on top.
+		for (const one of plaques.reverse()) one.paint();
+		context.textAlign = 'center';
+		flight();
+	}
+
+	type Leaving = Extract<Passing, { is: 'guest' }>;
+	/** A guest who goes away, with a sack or without, or one of the swarm who only passes over. */
+	function leaving({ guest, place, from, lasts, sack: takes, on }: Leaving, light: string) {
+		const share = (clock - from) / lasts;
+		const who = figure(guest.kind);
+		if (on)
+			return puppet(context, who, {
+				...place,
+				light,
+				x: place.x - share * (view.door + 220),
+				y: place.y - share ** 2 * 70 + (calm.matches ? 0 : Math.sin(clock * 2.6 + guest.id) * 7)
+			});
+		context.save();
+		context.translate(place.x + share * 260, place.y);
+		context.scale(-1, 1);
+		puppet(context, who, { ...place, x: 0, y: 0, light, alpha: 1 - share ** 3 });
+		if (takes) sack(context, { x: -60, y: -30, scale: 0.8, light, full: true });
+		context.restore();
+	}
+	/**
+	 * Whoever sits down comes off the cloth toward us, over its hem, and settles in front of it. On the
+	 * cloth they're drawn behind the words, so that nothing covers what's still to be typed.
+	 */
+	function settling(light: string) {
+		for (const one of going) {
+			if (one.is !== 'guest' || !one.to) continue;
+			const { guest, place, to } = one;
+			const share = (clock - one.from) / LEAVES;
+			const who = figure(guest.kind);
+			if (calm.matches) puppet(context, who, { ...place, light, alpha: 1 - share });
+			if (calm.matches || share >= 0.8) continue;
+			const way = travels(share / 0.78);
+			const spot = {
+				...place,
+				x: lerp(place.x, to.x, way),
+				y: lerp(place.y, to.y - 10, way) - Math.sin(way * Math.PI) * 70,
+				scale: place.scale * lerp(1, 0.62, way)
+			};
+			shadow(context, who, spot, {
+				off: Math.sin(clamp(share / 0.8) * Math.PI * 0.62) * 0.55,
+				light,
+				alpha: 1 - clamp((share - 0.62) / 0.18),
+				rod: false
+			});
+		}
+	}
+	/** The drum's beats beside a word, and Echo's thread from one word to another. */
+	function passing(one: Passing) {
+		const share = (clock - one.from) / one.lasts;
+		context.strokeStyle = CREAM;
+		context.lineCap = 'round';
+		if (one.is === 'tap') {
+			// Two short beats to each side of the word that was kept whole.
+			context.globalAlpha = 1 - share;
+			context.lineWidth = 6;
+			context.beginPath();
+			for (const side of [-1, 1])
+				for (const tilt of [-14, 14]) {
+					context.moveTo(one.x + side * (70 + share * 26), one.y + tilt);
+					context.lineTo(one.x + side * (92 + share * 34), one.y + tilt * 1.7);
+				}
+			context.stroke();
+		}
+		if (one.is === 'thread') {
+			context.globalAlpha = 1 - share ** 2;
+			context.lineWidth = 7;
+			context.setLineDash([2, 16]);
+			context.lineDashOffset = -share * 90;
+			context.beginPath();
+			context.moveTo(one.x, one.y);
+			context.quadraticCurveTo(
+				(one.x + one.to.x) / 2,
+				Math.min(one.y, one.to.y) - 90,
+				one.to.x,
+				one.to.y
+			);
+			context.stroke();
+			context.setLineDash([]);
+		}
+		context.globalAlpha = 1;
+	}
+
+	/** Whoever is listening, back row first, and the players beside them. */
+	function crowd(scene: Scene, run: Run) {
+		const rim = rimOf(scene.colors);
+		const from = bandFrom();
+		// Three rows are all there's room for. In a long night the newest take the oldest's seats.
+		const first = Math.max(0, seats.length + 1 - seatsAcross(view, from) * ROWS);
+		const all = seats.map((seat, index) => ({ ...seat, index: index + 1, look: undefined }));
+		// Tompel's village always sends one cat.
+		const friend = { kind: 'cat' as const, from: -9, index: 0, look: hired.looks.friend };
+		const drawn = [friend, ...all]
+			.slice(first)
+			.map((seat) => ({ ...seat, ...seatAt(view, seat.index, from) }));
+		for (const seat of drawn.sort((one, other) => one.row - other.row)) {
+			if (clock < seat.from) continue;
+			const { kind, x, y, look } = seat;
+			const up = calm.matches ? 1 : eased((clock - seat.from) / 0.7);
+			const who = kind === 'cat' ? 'cat' : figure(kind);
+			sit(context, view, who, { x, y, rim, up, look, clock: scene.clock });
+		}
+		if (!isNear('learn')) players(context, crewOf(run, lightOf(scene.colors)), rim);
+	}
+
 	function draw(
 		run: Run | null,
 		elapsed: number,
@@ -978,234 +973,164 @@ export function makeStage(canvas: HTMLCanvasElement) {
 	) {
 		if (!view.width) return;
 		again = () => draw(run, 0, { shade, seen });
-		if (run) last = run.night.tale.guest;
 		clock += elapsed;
 		sky += (shade - sky) * Math.min(1, elapsed * 0.8);
 		if (Math.abs(shade - sky) < 0.01) sky = shade;
-		const step = Math.round(sky * 24) / 24;
-		if (!backdrop || backdrop.shade !== step) backdrop = scenery(view, step);
-		const { light, rim } = backdrop;
-		const { width, top, bottom, span, size, tall } = view;
-		context.setTransform(1, 0, 0, 1, 0, 0);
-		context.drawImage(backdrop.picture, 0, 0);
-		context.setTransform(view.scale, 0, 0, view.scale, 0, 0);
-
-		context.save();
-		context.beginPath();
-		context.rect(0, top, width, span);
-		context.clip();
-		if (run?.charms.includes('lantern')) {
-			// The lantern's reach, behind everything, so it's plain where guests slow down.
-			const reach = (LIT / FAR) * (width + 40 - view.door);
-			const glow = context.createRadialGradient(
-				view.door,
-				top + span * 0.6,
-				0,
-				view.door,
-				top + span * 0.6,
-				reach
-			);
-			['#fff3c98c', '#fff3c966', '#fff3c92e', '#fff3c900'].forEach((color, index) =>
-				glow.addColorStop(index / 3, color)
-			);
-			context.fillStyle = glow;
-			context.fillRect(0, top, view.door + reach, span);
+		if (trip && clock - trip.at >= trip.lasts) trip = null;
+		if (run) {
+			told = run;
+			last = run.night.tale.guest;
+		} else if (told && where === 'map' && !trip) {
+			told = null;
+			clear();
 		}
-		const house = {
-			x: tall ? 104 : 142,
-			y: bottom - 150 * size - 14 - (tall ? 46 : 0),
-			scale: size * (tall ? 0.95 : 1)
-		};
-		// The greedy granary gulps whenever it's paid.
-		const gulp = calm.matches ? 0 : Math.max(0, 1 - (clock - (flares.get('greedy') ?? -9)) / 0.35);
-		context.save();
-		context.translate(house.x, bottom);
-		context.scale(1 - Math.sin(gulp * Math.PI) * 0.03, 1 + Math.sin(gulp * Math.PI) * 0.045);
-		context.translate(-house.x, -bottom);
-		granary(context, { ...house, light });
-		context.restore();
-		if (run && run.swarm !== null) haul ??= { from: clock - 9, home: null };
-		else if (haul && haul.home === null) haul.home = clock;
-		if (run && seen) skeins();
 		going = going.filter((one) => clock - one.from < one.lasts);
-		for (const one of going) if (one.is === 'scarecrow') scarecrow(one.from, light);
-		rice(run?.sacks ?? SACKS, light);
-
-		if (run && seen) kit(run, light);
-		// The title screen's company, who walk off when a telling begins.
-		const since = lamp ? clock - lamp.from : 9;
-		if (!run) company(light);
-		else if (lamp?.company && since < WALK_OFF) company(light, since / WALK_OFF);
-		if (lamp) glow(since, lamp);
-		if (run && seen) {
-			// The heavy guests are drawn first, so the small ones pass in front.
-			const order: Record<Kind, number> = { rhino: 0, boar: 1, monkey: 2, crow: 3 };
-			const guests = [...run.guests].sort(
-				(first, second) => order[first.kind] - order[second.kind] || second.at - first.at
-			);
-			const places = new Map(guests.map((guest) => [guest.id, placeOf(guest)]));
-			for (const guest of guests)
-				puppet(context, figure(guest.kind), { ...places.get(guest.id)!, light });
-			for (const one of going) {
-				if (one.is !== 'guest') continue;
-				const share = (clock - one.from) / one.lasts;
-				const { place } = one;
-				if (one.to)
-					puppet(context, figure(one.guest.kind), {
-						...place,
-						light,
-						x: place.x + (one.to.x - place.x) * ease(share) * 0.5,
-						y: place.y + (bottom + 60 - place.y) * share ** 2,
-						scale: place.scale * (1 - share * 0.35)
-					});
-				else if (one.on)
-					// Straight on, over the granary's roof and away.
-					puppet(context, figure(one.guest.kind), {
-						...place,
-						light,
-						x: place.x - share * (view.door + 220),
-						y:
-							place.y -
-							share ** 2 * 70 +
-							(calm.matches ? 0 : Math.sin(clock * 2.6 + one.guest.id) * 7)
-					});
-				else {
-					context.save();
-					context.translate(place.x + share * 260, place.y);
-					context.scale(-1, 1);
-					puppet(context, figure(one.guest.kind), {
-						...place,
-						x: 0,
-						y: 0,
-						light,
-						alpha: 1 - share ** 3
-					});
-					if (one.sack) sack(context, { x: -60, y: -30, scale: 0.8, light, full: true });
-					context.restore();
-				}
+		const time = calm.matches ? 0 : clock;
+		// A lesson isn't on the little stage, so there it's as empty as before.
+		const shown = isNear('learn') ? null : told;
+		const crew = hired.looks;
+		const scene: Scene = {
+			context,
+			view,
+			clock: time,
+			elapsed: calm.matches ? 0 : elapsed,
+			// In small steps, so that the light can be kept between them.
+			colors: skyAt(Math.round(sky * 24) / 24),
+			play: () => play(scene, shown, seen && !!run),
+			yard: () => yard(shown, crewOf(shown, lightOf(scene.colors)), false),
+			crowd: () => told && crowd(scene, told),
+			practice: () => run && people(run, lightOf(scene.colors)),
+			gifts: { has: told?.charms ?? [], offers, wanted, taken, looks: crew },
+			pointed,
+			aim
+		};
+		if (scene.elapsed && (isNear('map') || isNear('evening'))) live(view, scene.elapsed, clock);
+		const share = trip ? momentOf(trip, clock) : 1;
+		context.setTransform(view.scale, 0, 0, view.scale, 0, 0);
+		if (trip && !calm.matches) {
+			// The notice board comes down hard enough to shake the ground.
+			const lands = trip.to === 'board' && !trip.back;
+			const since = lands ? clock - trip.at - trip.lasts * LANDS : -1;
+			const shake = since < 0 ? 0 : Math.max(0, 1 - since / 0.22);
+			if (shake) {
+				context.fillStyle = '#140b0b';
+				context.fillRect(0, 0, view.width, view.height);
+				context.translate(0, Math.sin(shake * 14) * shake * 5);
 			}
-			for (const one of going) {
-				const share = (clock - one.from) / one.lasts;
-				if (one.is === 'wave')
-					for (const lag of [0, 0.16, 0.32]) {
-						const spread = Math.max(0, share - lag) / (1 - lag);
-						if (!spread) continue;
-						context.globalAlpha = (1 - spread) * 0.8;
-						context.strokeStyle = CREAM;
-						context.lineWidth = 16 * (1 - spread) + 2;
-						context.beginPath();
-						context.arc(one.x, one.y, 40 + ease(spread) * width * 0.8, 0, 7);
-						context.stroke();
-					}
-				if (one.is === 'tap') {
-					// Two short beats to each side of the word that was kept whole.
-					context.globalAlpha = 1 - share;
-					context.strokeStyle = CREAM;
-					context.lineCap = 'round';
-					context.lineWidth = 6;
-					context.beginPath();
-					for (const side of [-1, 1])
-						for (const tilt of [-14, 14]) {
-							context.moveTo(one.x + side * (70 + share * 26), one.y + tilt);
-							context.lineTo(one.x + side * (92 + share * 34), one.y + tilt * 1.7);
-						}
-					context.stroke();
-				}
-				if (one.is === 'thread') {
-					context.globalAlpha = 1 - share ** 2;
-					context.strokeStyle = CREAM;
-					context.lineCap = 'round';
-					context.lineWidth = 7;
-					context.setLineDash([2, 16]);
-					context.lineDashOffset = -share * 90;
-					context.beginPath();
-					context.moveTo(one.x, one.y);
-					context.quadraticCurveTo(
-						(one.x + one.to.x) / 2,
-						Math.min(one.y, one.to.y) - 90,
-						one.to.x,
-						one.to.y
-					);
-					context.stroke();
-					context.setLineDash([]);
-				}
+			between(scene, trip.from, trip.to, share);
+		} else arrived(scene, where);
+		if (run && seen && !calm.matches) {
+			context.save();
+			context.beginPath();
+			context.rect(0, view.bottom, view.width, view.height - view.bottom);
+			context.clip();
+			settling(lightOf(scene.colors));
+			context.restore();
+		}
+		if (calm.matches && share < 1) {
+			context.fillStyle = `rgb(20 11 11 / ${(1 - share) * 0.7})`;
+			context.fillRect(0, 0, view.width, view.height);
+		}
+		if (left) {
+			const fades = 1 - (clock - left.at) / 0.18;
+			if (fades > 0) {
+				context.globalAlpha = fades;
+				context.drawImage(left.picture, 0, 0, view.width, view.height);
 				context.globalAlpha = 1;
-			}
-			const boxes: Box[] = [];
-			const aimed = target(run);
-			let toward: Point | null = null;
-			const near = [...run.guests].sort(
-				(first, second) =>
-					Number(second === aimed) - Number(first === aimed) || first.at - second.at
-			);
-			const plaques = near.map((guest) =>
-				plaque(guest, places.get(guest.id)!, boxes, run, guest === aimed)
-			);
-			if (aimed && links(run, aimed)) toward = plaques[0];
-			for (const id of lifts.keys()) if (!places.has(id)) lifts.delete(id);
-			if (fallen) {
-				const share = (clock - fallen.from) / 0.8;
-				if (share < 1) garland(fallen.words, share ** 2 * 260, 1 - share, { after: fallen.after });
-				else fallen = null;
-			}
-			kite(run, garland(run.chain, 0, 1, { toward }));
-			// Whatever floats up goes behind the words still to be typed.
-			marks(false);
-			marks(true);
-			// Farthest first, so the word being typed is always on top.
-			for (const one of plaques.reverse()) one.paint();
-			context.textAlign = 'center';
-			flight();
+			} else left = null;
 		}
-		context.restore();
+	}
 
-		// Whoever is listening, back row first. Tompel's village always sends one cat.
-		// Three rows are all there's room for. In a long night the newest take the oldest's seats.
-		const first = Math.max(0, seats.length - SEATS);
-		const drawn = seats
-			.slice(first)
-			.map((seat, index) => ({ ...seat, ...seatFor(first + index + 1) }));
-		if (run && !first) drawn.unshift({ kind: 'cat', from: -9, ...seatFor(0) });
-		for (const seat of drawn.sort((one, other) => one.row - other.row)) {
-			const up = ease((clock - seat.from) / 0.7);
-			if (clock < seat.from) continue;
-			const nod = calm.matches ? 0 : Math.sin(clock * 1.1 + seat.x) * 1.5;
-			listener(context, seat.kind === 'cat' ? 'cat' : figure(seat.kind), {
-				x: seat.x,
-				y: seat.y + (1 - up) * 90 + nod,
-				scale: tall ? 0.72 : 0.84,
-				rim
-			});
-		}
+	/** Forgets everything that belonged to a run. */
+	function clear() {
+		going = [];
+		seats = [];
+		fallen = held = caught = doubled = fetched = spoken = missed = haul = null;
+		beat = { letters: 0, from: -9 };
+		for (const memory of [lifts, flares, turns, pushed, born]) memory.clear();
 	}
 
 	return {
 		draw,
 		notice,
-		/** A charm was taken: it flies from this point on the canvas to its place. */
-		gain(charm: Charm, x: number, y: number) {
-			if (!calm.matches) gained.set(charm, { x, y, from: clock });
+		/** Sets off for another place, and says how many seconds that takes. Nobody has to wait for it. */
+		go(to: Where, spot?: Spot) {
+			// The camera of a show doesn't aim at a name on the map.
+			const sameWay = !spot || spot === aim || to === 'play';
+			if (spot) aim = spot;
+			if (to === where) return 0;
+			if (where === 'map') told = null;
+			const lasts = lastsFor(where, to, calm.matches);
+			pointed = wanted = taken = null;
+			if (trip && !calm.matches) {
+				if (sameWay && isNear(to)) {
+					// Back to where it came from: the same way, from right here.
+					trip = turned(trip, clock, lasts);
+					where = to;
+					return Math.max(0, trip.at + lasts - clock);
+				}
+				left = { picture: new OffscreenCanvas(canvas.width, canvas.height), at: clock };
+				left.picture.getContext('2d')!.drawImage(canvas, 0, 0);
+			}
+			trip = { from: where, to, at: clock, lasts, back: false };
+			where = to;
+			return lasts;
 		},
-		/** Lights the stage for what comes next. Nobody has to wait for it: guests only come in later. */
-		light(how: Lamp) {
-			if (!calm.matches) lamp = { ...how, from: clock };
+		/** Lights up a place on the map. */
+		point(spot: Spot | null) {
+			pointed = spot;
 		},
-		/** Where a charm stands, in pixels of the page. */
+		/** What the Elder offers, and which of it is pointed at or chosen. */
+		offer(charms: readonly Charm[]) {
+			offers = charms;
+		},
+		want(charm: Charm | null) {
+			wanted = charm;
+		},
+		take(charm: Charm | null) {
+			taken = charm;
+		},
+		/** Where the names of the map's places hang, in pixels of the page. */
+		signs(): Record<Spot, Point> {
+			const { spots } = layoutOf(view);
+			const names = Object.keys(spots) as Spot[];
+			return Object.fromEntries(
+				names.map((spot) => {
+					const [x, y] = placed(view, spots[spot]);
+					const low = y + (spot === 'play' ? 15 : 9) * view.size;
+					return [spot, { x: x * view.unit, y: low * view.unit }];
+				})
+			) as Record<Spot, Point>;
+		},
+		/** The place the camera goes for, in pixels of the page, and how far that moves to the side. */
+		ahead() {
+			const { from, to } = cameraTo({ view, aim }, 'board', 1);
+			const [x, y, by] = [from[0], from[1], to[0] - from[0]].map((value) => value * view.unit);
+			return { x, y, by };
+		},
+		/** Tells the map how much room each name takes, so the paths go around it. */
+		hang(boxes: Partial<Record<Spot, Sign>>) {
+			const units = Object.entries(boxes).map(([spot, box]) => [
+				spot,
+				Object.fromEntries(Object.entries(box).map(([side, at]) => [side, at / view.unit]))
+			]);
+			hang(Object.fromEntries(units));
+		},
+		/** Where a charm does its work, in pixels of the page. */
 		spotFor(index: number) {
-			const { x, y, radius } = placeFor(index);
-			return { x: x * view.unit, y: y * view.unit, radius: (radius + 4) * view.unit };
+			const charm = told?.charms[index];
+			if (!charm) return { x: 0, y: 0, radius: 0 };
+			const { x, y, radius } = spotOf(view, told!.charms, charm);
+			return { x: x * view.unit, y: y * view.unit, radius: radius * view.unit };
 		},
 		/** Seats these listeners at once, without their walk. */
 		fill(kinds: Kind[], shade: number) {
 			sky = shade;
-			lamp = null;
 			seats = kinds.map((kind) => ({ kind, from: clock - 9 }));
 		},
 		reset() {
-			going = [];
-			seats = [];
-			fallen = held = caught = doubled = hop = spoken = missed = haul = lamp = null;
-			for (const memory of [lifts, gained, flares, pushed, arrived]) memory.clear();
+			told = null;
+			clear();
 		},
 		close: () => observer.disconnect(),
 		DAWN

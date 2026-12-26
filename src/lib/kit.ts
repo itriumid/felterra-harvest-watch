@@ -1,4 +1,5 @@
-// What the upgrades a player has are doing right now, in words: beside the granary and on the pause screen.
+// What the upgrades a player has are doing right now, in words: over the stage and on the pause
+// screen.
 
 import { ECHO_RESTS, GONG, GREEDY, TICKS, spent, type Charm, type Run } from './game/rules.ts';
 

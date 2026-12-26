@@ -38,12 +38,49 @@ async function open(page: Page, query = '?seed=1&night=1') {
 		.not.toBe(300);
 }
 
+/** Gives the page another size, and waits until the stage has it too: the names on the map go by the stage. */
+async function resize(page: Page, width: number, height: number) {
+	await page.setViewportSize({ width, height });
+	await expect
+		.poll(() =>
+			page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
+				const density = Math.min(2, devicePixelRatio);
+				return [
+					document.documentElement.clientWidth,
+					one.width - Math.round(one.clientWidth * density),
+					one.height - Math.round(one.clientHeight * density)
+				];
+			})
+		)
+		.toEqual([width, 0, 0]);
+}
+
 /** Types on whichever keyboard this device plays with. */
 async function say(page: Page, word: string, phone: boolean) {
 	for (const letter of word)
 		if (phone) await page.getByRole('button', { name: letter, exact: true }).tap();
 		else await page.keyboard.press(letter);
 }
+/** How red the sky is, above everything that stands in the village. An empty stage has nothing there. */
+const sky = (page: Page) =>
+	page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
+		const above = one.getContext('2d')!.getImageData(one.width / 2, one.height / 10, 1, 1);
+		return above.data[0];
+	});
+/** Waits until everything on the way to its place has arrived. */
+const arrived = (page: Page) =>
+	expect
+		.poll(() =>
+			page
+				.locator('section.panel')
+				.evaluateAll(
+					(panels) =>
+						panels
+							.flatMap((one) => one.getAnimations({ subtree: true }))
+							.filter((one) => one.effect!.getComputedTiming().endTime !== Infinity).length
+				)
+		)
+		.toBe(0);
 const press = (page: Page, name: string, phone: boolean) => {
 	const button = page.getByRole('button', { name });
 	return phone ? button.tap() : button.click();
@@ -122,12 +159,7 @@ test('the game starts before its typefaces arrive', async ({ page }) => {
 	await page.route(/\.woff2?$/, () => {}); // never answered
 	await page.goto('/harvest-watch?seed=1&night=1', { waitUntil: 'commit' });
 	await expect(page.getByRole('button', { name: 'play' })).toBeVisible();
-	const sky = () =>
-		page.locator('canvas[data-stage]').evaluate((one: HTMLCanvasElement) => {
-			const middle = one.getContext('2d')!.getImageData(one.width / 2, one.height / 4, 1, 1);
-			return middle.data[0];
-		});
-	await expect.poll(sky).toBeGreaterThan(200);
+	await expect.poll(() => sky(page)).toBeGreaterThan(200);
 });
 
 test('the game starts without its title typeface', async ({ page, isMobile }) => {
@@ -225,6 +257,28 @@ test('the wiki opens from the menu, and leads back', async ({ page, isMobile }) 
 	await expect(heading(page)).toBeVisible();
 });
 
+test('the book that is open shows when the keyboard is on it', async ({ page }) => {
+	await page.goto('/harvest-watch/wiki');
+	const book = page.locator('.bundle').first();
+	await book.focus();
+	if ((await book.getAttribute('aria-expanded')) !== 'true') await page.keyboard.press('Enter');
+	await expect(book).toHaveAttribute('aria-expanded', 'true');
+	await page.keyboard.press('Shift+Tab');
+	await book.focus();
+	// Cream on the dark wall, and not the book's own dark ink.
+	await expect(book).toHaveCSS('outline-color', 'rgb(255, 243, 220)');
+});
+
+test('a scroll that arrives after leaving the library does no harm', async ({ page }) => {
+	await page.goto('/harvest-watch/wiki');
+	const library = (await page.locator('.wiki').elementHandle())!;
+	await page.getByRole('link', { name: 'Back to the game' }).click();
+	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+	expect(await library.evaluate((one) => one.isConnected)).toBe(false);
+	// Every test fails on an error in the page.
+	await library.evaluate((one) => one.dispatchEvent(new Event('scroll')));
+});
+
 test('the wiki meets level AA', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/harvest-watch/wiki#swarm');
@@ -303,36 +357,41 @@ test('an upgrade says what it does, beside the granary and on the pause screen',
 	await expect(list).toHaveCount(0);
 });
 
-test('the lamp moves from screen to screen, and nobody waits for it', async ({
+test('screens come and go with the village, and nobody waits for them', async ({
 	page,
 	isMobile
 }) => {
 	await page.route('**/api/board*', (route) =>
 		route.fulfill({ json: { night: 1, player: null, rows: [] } })
 	);
+	await passBotCheck(page); // signing in loads it
 	await open(page);
 	// The menu on its way out can't be pressed or read out, and the next screen is there at once.
 	await press(page, 'board', isMobile);
-	await expect(page.locator('.cloth')).toBeVisible();
+	await expect(page.getByRole('heading', { name: "Tonight's best tellers" })).toBeVisible();
 	await expect(page.locator('section.panel:not([inert])')).toHaveCount(1);
 	await expect(panel(page)).toHaveCount(1);
-	// Once lit, the cloth is a light one, and nothing on it is cut off.
+	// What's said over the stage is on a cloth. Once lit it's a light one, and nothing on it is cut off.
+	await press(page, 'Sign in', isMobile);
+	await expect(page.locator('.cloth')).toBeVisible();
+	await expect(page.locator('section.panel:not([inert])')).toHaveCount(1);
 	await expect(page.locator('.lamplit')).toHaveCount(0);
 	const cloth = await page
 		.locator('.cloth')
 		.evaluate((one) => getComputedStyle(one, '::after').backgroundImage);
 	expect(cloth).toContain('rgb(253, 234, 189)');
+	await press(page, 'Not now', isMobile);
 	await press(page, 'Back to the menu', isMobile);
 	await expect(heading(page)).toBeVisible();
 	if (isMobile) return;
-	// A screen that comes back before it's gone is a new one, and not the old one lit again.
+	// A screen that comes back before it's gone is a new one, and not the old one turning around.
 	const same = await page.evaluate(async () => {
 		const shown = () => document.querySelector<HTMLElement>('section.panel:not([inert])')!;
 		const type = (word: string) => {
 			for (const key of word) dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 		};
 		const frame = () => new Promise(requestAnimationFrame);
-		// A slow computer could be done going dark before anyone looks, so that waits.
+		// A slow computer could be done pulling it away before anyone looks, so that waits.
 		const { animate } = Element.prototype;
 		const waiting: Animation[] = [];
 		Element.prototype.animate = function (...how) {
@@ -348,12 +407,12 @@ test('the lamp moves from screen to screen, and nobody waits for it', async ({
 		await frame();
 		type('board');
 		await frame();
-		const found = [!!first.querySelector('.cloth'), first.isConnected, first === shown()];
+		const found = [!!first.querySelector('.stand'), first.isConnected, first === shown()];
 		Element.prototype.animate = animate;
 		for (const one of waiting) one.play();
 		return found;
 	});
-	expect(same, 'the first board is still going dark, beside a new one').toEqual([
+	expect(same, 'the first board is still on its way out, beside a new one').toEqual([
 		true,
 		true,
 		false
@@ -366,7 +425,7 @@ test('the lamp moves from screen to screen, and nobody waits for it', async ({
 	await expect(panel(page)).toHaveCount(0);
 });
 
-test('the lamp goes to the wiki and back with the browser too', async ({ page }) => {
+test('the way to the wiki and back works with the browser too', async ({ page }) => {
 	await open(page);
 	await page.getByRole('link', { name: 'wiki' }).click();
 	await expect(page.getByRole('heading', { name: 'Harvest Watch wiki' })).toBeVisible();
@@ -510,17 +569,44 @@ test('thumbs still typing choose nothing', async ({ page, isMobile }) => {
 	await open(page, '?seed=1&auto=40&from=99999&charm&touch');
 	const card = page.locator('.offer').nth(2);
 	await expect(card).toBeVisible();
-	const { x, y, width, height } = (await card.boundingBox())!;
+	// Where it's going to be: it's still on its way up.
+	const { x, y } = await card.evaluate((one: HTMLElement) => {
+		const middle = { x: one.offsetWidth / 2, y: one.offsetHeight / 2 };
+		for (let at: Element | null = one; at instanceof HTMLElement; at = at.offsetParent) {
+			middle.x += at.offsetLeft;
+			middle.y += at.offsetTop;
+		}
+		return middle;
+	});
 	for (let tap = 0; tap < 4; tap++) {
-		await page.touchscreen.tap(x + width / 2, y + height / 2);
+		await page.touchscreen.tap(x, y);
 		await page.waitForTimeout(150);
 	}
 	await expect(page.locator('.taken')).toHaveCount(0);
 	await expect(page.locator('.offer')).toHaveCount(3);
 	// Once they rest, the same tap chooses it.
 	await expect(page.locator('.guarded')).toHaveCount(0);
-	await page.touchscreen.tap(x + width / 2, y + height / 2);
+	await page.touchscreen.tap(x, y);
 	await expect(panel(page)).toHaveCount(0);
+});
+
+test('every upgrade can be read on a small stage', async ({ page }) => {
+	for (const [width, height] of [
+		[568, 320],
+		[320, 400]
+	]) {
+		await page.setViewportSize({ width, height });
+		await open(page, '?seed=1&auto=40&from=99999&charm');
+		await expect(page.locator('.offer')).toHaveCount(3);
+		await arrived(page);
+		for (const card of await page.locator('.offer').all()) {
+			await card.evaluate((one) => one.scrollIntoView({ block: 'nearest' }));
+			// Browsers scroll by whole pixels, so an edge may be off by a part of one.
+			const { y, height: high } = (await card.boundingBox())!;
+			expect(y, `${width} by ${height}`).toBeGreaterThan(-1);
+			expect(y + high, `${width} by ${height}`).toBeLessThan(height + 1);
+		}
+	}
 });
 
 test('a finished run is kept, and shown in the records', async ({ page, isMobile }) => {
@@ -616,16 +702,7 @@ test('the stage survives having no size', async ({ page }) => {
 		await page.waitForTimeout(100);
 	}
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect
-		.poll(() =>
-			stage.evaluate((canvas: HTMLCanvasElement) => {
-				const middle = canvas
-					.getContext('2d')!
-					.getImageData(canvas.width / 2, canvas.height / 4, 1, 1);
-				return middle.data[0];
-			})
-		)
-		.toBeGreaterThan(200);
+	await expect.poll(() => sky(page)).toBeGreaterThan(200);
 });
 
 test('the stage is never empty, and a chain leaves its size alone', async ({ page, isMobile }) => {
@@ -664,13 +741,62 @@ test('nothing spills out of the page at any size', async ({ page }) => {
 		[820, 1180],
 		[1440, 810]
 	]) {
-		await page.setViewportSize({ width, height });
-		await page.waitForTimeout(100);
+		await resize(page, width, height);
 		const spill = await panel(page).evaluate((one) => [
 			one.scrollHeight - one.clientHeight,
 			document.documentElement.scrollWidth - innerWidth
 		]);
 		expect(Math.max(...spill), `${width} by ${height}`).toBeLessThanOrEqual(1);
+	}
+});
+
+test('every name on the map has room of its own', async ({ page }) => {
+	await page.addInitScript((rules) => {
+		const run = { night: 1, seed: 1, pace: 'keyboard', scene: 2, score: 900 };
+		const left = { ...run, id: 1, tab: 1, rules, endless: false, tick: 0, log: [], ranked: null };
+		const told = { ...run, longest: 5, dawn: true, words: 40, charms: [] };
+		localStorage['harvest-watch:unfinished'] = JSON.stringify(left);
+		localStorage['harvest-watch:runs'] = JSON.stringify([told]);
+	}, RULES);
+	await open(page);
+	const names = page.getByRole('navigation', { name: 'Menu' }).locator('button, a');
+	for (const [width, height] of [
+		[360, 640],
+		[390, 844],
+		[844, 390],
+		[820, 1180],
+		[1440, 810]
+	]) {
+		await resize(page, width, height);
+		await arrived(page);
+		await expect(names).toHaveCount(7);
+		const boxes = await names.evaluateAll((all) =>
+			all.map((one) => {
+				const { left, right, top, bottom } = one.getBoundingClientRect();
+				return { name: one.textContent!.trim(), left, right, top, bottom };
+			})
+		);
+		for (const [index, one] of boxes.entries()) {
+			const at = `${one.name} at ${width} by ${height}`;
+			expect(
+				Math.min(one.left, one.top, width - one.right, height - one.bottom),
+				at
+			).toBeGreaterThan(0);
+			expect(one.bottom - one.top, at).toBeGreaterThanOrEqual(44);
+			const covered = boxes
+				.slice(index + 1)
+				.filter(
+					(other) =>
+						one.left < other.right &&
+						other.left < one.right &&
+						one.top < other.bottom &&
+						other.top < one.bottom
+				);
+			expect(
+				covered.map(({ name }) => name),
+				at
+			).toEqual([]);
+		}
 	}
 });
 
@@ -747,6 +873,7 @@ test('the board keeps its rows on a phone held sideways', async ({ page }) => {
 	);
 	await open(page);
 	await page.getByRole('button', { name: 'board' }).click();
+	await arrived(page);
 	for (const cell of ['Teller 1', 'Teller 20']) {
 		const row = page.getByRole('cell', { name: cell, exact: true });
 		await row.scrollIntoViewIfNeeded();

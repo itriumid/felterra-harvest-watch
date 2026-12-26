@@ -8,12 +8,14 @@
 		choices: readonly (readonly [Value, string, string])[];
 		value: Value;
 		onchoose: (value: Value) => void;
+		/** Lower, where there's little room. */
+		small?: boolean;
 	}
-	const { legend, choices, value, onchoose }: Props = $props();
+	const { legend, choices, value, onchoose, small = false }: Props = $props();
 	const group = $props.id();
 </script>
 
-<fieldset class="cut">
+<fieldset class={['cut', { small }]}>
 	<legend>{legend}</legend>
 	{#each choices as [choice, name, text] (choice)}
 		<Tip {text}>
@@ -40,6 +42,14 @@
 		display: flex;
 		gap: 0.25rem;
 		padding: 0.4rem;
+	}
+	.small {
+		gap: 0.1rem;
+		padding: 0.2rem;
+	}
+	.small label {
+		padding: 0.2rem 0.75rem 0.25rem;
+		font-size: 0.9375rem;
 	}
 	legend {
 		float: left;

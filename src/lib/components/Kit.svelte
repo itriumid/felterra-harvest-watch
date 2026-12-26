@@ -1,4 +1,4 @@
-<!-- The upgrades beside the granary are drawn on the stage. This lies over them, so each can be pointed
+<!-- The upgrades are drawn on the stage, where the village's cats work with them. This lies over them, so each can be pointed
      at or tapped to read what it does. While typing the keyboard can't leave the words, so whoever
      plays without a pointer reads the same on the pause screen. -->
 <script lang="ts">
@@ -13,7 +13,7 @@
 
 	const spots = $derived(
 		// The stage measures itself, so ask again whenever the page has another size.
-		width && height
+		session.sized && width && height
 			? session.kit.map((one, index) => {
 					const { x, y, radius } = session.spotFor(index);
 					const middle = Math.max(ROOM, Math.min(width - ROOM, x));

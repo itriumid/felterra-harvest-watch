@@ -12,8 +12,8 @@
 	}
 	const { tone = 'lit', interrupts = false, children }: Props = $props();
 
-	/** If the screen hasn't changed when the panel goes, the whole page is going, and it needn't dim. */
-	const turn = session.turn;
+	/** It moves with the stage, part by part, and needs no lamp of its own. */
+	const bare = $derived(tone === 'bare');
 	/** The light only has an edge while it spreads. After that nothing may be cut off, like a tooltip. */
 	let lighting = $state(true);
 	let settled = $state(false);
@@ -38,15 +38,18 @@
 </script>
 
 <section
-	class={['panel', tone, { guarded, lamplit: lighting && tone === 'bare' }]}
+	class={['panel', tone, { guarded }]}
 	aria-live="polite"
 	onanimationend={({ animationName }) => {
 		if (animationName === 'lamp-up') lighting = false;
 	}}
 	{@attach settle}
-	out:dims|global={{ duration: session.turn === turn ? 0 : tone === 'bare' ? 200 : 120 }}
+	out:dims|global={{
+		duration: session.going ? 0 : bare ? Math.max(150, session.way.lasts * 580) : 120,
+		bare
+	}}
 >
-	{#if tone === 'bare'}
+	{#if bare}
 		{@render children()}
 	{:else}
 		<div class={['cut cloth', { lamplit: lighting }]}>{@render children()}</div>
@@ -80,10 +83,6 @@
 		padding: 2.6rem 2.75rem 2.5rem;
 		color: inherit;
 	}
-	/* The Elder's three charms stand side by side. */
-	.cloth:has(:global(.offer)) {
-		max-width: min(62rem, 100%);
-	}
 	.cloth::after {
 		content: '';
 		position: absolute;
@@ -97,7 +96,6 @@
 			linear-gradient(#7c1f2a 13px, #0000 0 calc(100% - 13px), #7c1f2a 0),
 			var(--lit);
 	}
-	.bare > :global(*),
 	.cloth > :global(*) {
 		max-width: min(34rem, 100%);
 	}
@@ -154,22 +152,13 @@
 		--face: #6b4334;
 		color: var(--cream);
 	}
-	/* The title screen: the lit stage itself, a name and a few words. */
+	/* A place in the village: the lit stage itself, with whatever stands or hangs there. */
 	.bare {
+		display: block;
+		padding: 0;
+		overflow: clip;
 		background: none;
-		padding-inline: 1.25rem;
-		grid-template-rows: 1fr auto auto 1fr;
-		align-content: stretch;
-		gap: 0;
-		padding-block: 1.5rem 0.9rem;
-	}
-	@media (max-height: 30rem) {
-		.bare {
-			grid-template: 1fr auto / 1.1fr 1fr;
-			align-items: center;
-			gap: 0.25rem 1.5rem;
-			padding: 0.5rem 1.5rem 0.5rem 9.5rem;
-		}
+		animation: none;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.panel {

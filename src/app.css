@@ -20,9 +20,7 @@
 	inherits: false;
 	initial-value: 190%;
 }
-.lamplit,
-::view-transition-old(root),
-::view-transition-new(root) {
+.lamplit {
 	mask-image: radial-gradient(
 		circle at 50% 22%,
 		#000 calc(var(--spread) * 0.55),
@@ -35,34 +33,57 @@
 		filter: brightness(1.15);
 	}
 }
-@keyframes lamp-down {
-	to {
-		--spread: 25%;
-		filter: brightness(0.3);
-	}
-}
 @keyframes fade-in {
 	from {
 		opacity: 0;
 	}
 }
+/* The way into the library and out again, between two pages (`routes/+layout.svelte`). The village comes
+   closer while the library's walls close in from both sides. */
 ::view-transition {
 	background: var(--night);
 	pointer-events: none;
 }
-::view-transition-old(root) {
-	animation: lamp-down 0.18s ease-in both;
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation: none;
 	mix-blend-mode: normal;
 }
-::view-transition-new(root) {
-	animation: lamp-up 0.24s 0.18s cubic-bezier(0.3, 0.7, 0.4, 1) both;
-	mix-blend-mode: normal;
+[data-trip='inside']::view-transition-old(root) {
+	transform-origin: var(--door);
+	animation: closer 0.62s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+[data-trip='inside']::view-transition-new(root) {
+	animation: walls 0.5s 0.12s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-trip='outside']::view-transition-old(root) {
+	z-index: 1;
+	animation: walls 0.42s cubic-bezier(0.5, 0, 0.9, 0.4) reverse both;
+}
+[data-trip='outside']::view-transition-new(root) {
+	transform-origin: var(--door);
+	animation: closer 0.62s cubic-bezier(0.7, 0, 0.5, 1) reverse both;
+}
+@keyframes closer {
+	to {
+		translate: var(--toward);
+		scale: 1.7;
+	}
+}
+/* All of it but a gap in the middle, which closes. */
+@keyframes walls {
+	from {
+		clip-path: polygon(0 0, 0 0, 0 100%, 100% 100%, 100% 0, 100% 0, 100% 100%, 0 100%);
+	}
+	to {
+		clip-path: polygon(0 0, 50% 0, 50% 100%, 50% 100%, 50% 0, 100% 0, 100% 100%, 0 100%);
+	}
 }
 @media (prefers-reduced-motion: reduce) {
-	::view-transition-old(root) {
+	[data-trip]::view-transition-old(root) {
 		animation: none;
 	}
-	::view-transition-new(root) {
+	[data-trip]::view-transition-new(root) {
 		animation: fade-in 0.15s both;
 	}
 }
@@ -109,6 +130,77 @@ mark {
 /* On its way out a menu lets go of what was chosen, and its letters are plain again. */
 [inert] mark {
 	color: inherit;
+}
+/* A list on the notice board: every row is a slat, cut at both ends, and hangs from the one above. */
+.slats {
+	--face: #6b4334;
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0 0.36rem;
+	color: var(--cream);
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+.slats :is(th, td) {
+	position: relative;
+	padding: 0.4rem 0.7rem 0.5rem;
+	background: var(--face);
+	text-align: right;
+}
+.slats th {
+	--face: var(--ink);
+	padding-block: 0.15rem 0.25rem;
+	font-weight: 500;
+	font-size: 0.9375rem;
+}
+.slats :is(th, td):first-child {
+	padding-left: 1.1rem;
+	clip-path: polygon(
+		8px 0,
+		100% 0,
+		100% 100%,
+		8px 100%,
+		8px calc(100% - 4px),
+		4px calc(100% - 4px),
+		4px calc(100% - 8px),
+		0 calc(100% - 8px),
+		0 8px,
+		4px 8px,
+		4px 4px,
+		8px 4px
+	);
+}
+.slats :is(th, td):last-child {
+	padding-right: 1.1rem;
+	clip-path: polygon(
+		0 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 8px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 8px) 100%,
+		0 100%
+	);
+}
+.slats :is(th, td):nth-child(2) {
+	overflow-wrap: anywhere;
+}
+.slats tr {
+	transform-origin: 50% -0.3rem;
+}
+.slats .you {
+	--face: var(--gold);
+	color: var(--ink);
+}
+@media (max-width: 40rem) {
+	.slats :is(th, td) {
+		padding-inline: 0.45rem;
+	}
 }
 h2 {
 	font: 400 clamp(1.6rem, 3.6vw, 2.2rem) / 1.15 var(--carved);

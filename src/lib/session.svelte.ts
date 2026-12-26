@@ -21,6 +21,8 @@ import type { Charm, Entry, Pace, Run } from './game/rules.ts';
 import { makeNight, nightAt, taleOf, type Finale, type Kind, type Night } from './game/nights.ts';
 import type { Shown } from './game/picture.ts';
 import { makeStage, type Before, type Stage } from './game/stage.ts';
+import { LANDS, type Where } from './game/trips.ts';
+import type { Box, Spot } from './game/village.ts';
 import * as sound from './game/sound.ts';
 import * as online from './online.ts';
 import { owned, type Owned } from './kit.ts';
@@ -29,6 +31,25 @@ import { outdated } from './told.ts';
 
 export type Screen =
 	'title' | 'board' | 'join' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
+
+/** Where in the village each screen is. A name is asked for wherever you are. */
+const PLACES: Record<Screen, Where | null> = {
+	title: 'map',
+	board: 'board',
+	records: 'board',
+	join: null,
+	lesson: 'learn',
+	play: 'play',
+	paused: 'play',
+	charm: 'evening',
+	ending: 'play'
+};
+/** The way from one screen to the next, and how many seconds it takes. */
+export interface Way {
+	from: Where;
+	to: Where;
+	lasts: number;
+}
 
 /** A finished run, as this browser keeps it. */
 export interface Result {
@@ -89,6 +110,14 @@ class Session {
 	/** How often the screen has changed. Opening the menu on the menu doesn't count. */
 	turn = $state(0);
 	screen = $state<Screen>('title');
+	/** How this screen was reached. The page's own parts move along with the stage. */
+	way = $state.raw<Way>({ from: 'map', to: 'map', lasts: 0 });
+	/** On the way to a run that isn't there yet, because the server is still being asked for it. */
+	off = $state(false);
+	/** The whole page is going, to the wiki. Nothing on it takes its time then, or it would stay beside the wiki. */
+	going = false;
+	/** Goes up whenever the stage has another size, so that names and tooltips find their places again. */
+	sized = $state(0);
 	/** The stage is lit and the menu answers. Until then the page is only a picture of itself. */
 	ready = $state(false);
 	pace = $state<Pace>('keyboard');
@@ -104,7 +133,7 @@ class Session {
 	/** The upgrades this run has, and what each is doing. */
 	kit = $state.raw<Owned[]>([]);
 	offers = $state.raw<Charm[]>([]);
-	/** The card that was just picked, while its picture gets ready to fly. */
+	/** The upgrade that was just picked, while it lights up in the village. */
 	taken = $state<Charm | null>(null);
 	ending = $state.raw<Ending | null>(null);
 	lessonStep = $state(0);
@@ -148,7 +177,6 @@ class Session {
 	/** Tells this run from every other, and this tab from other tabs. */
 	#id = 0;
 	#tab = chance();
-	#beginning = false;
 	/** How many screens there have been. */
 	#shown = 0;
 	/** The name was asked for from the board, and not from the ending. */
@@ -160,9 +188,10 @@ class Session {
 
 	/** Opens the game on this canvas. Returns what closes it again. */
 	start(canvas: HTMLCanvasElement) {
+		this.going = false;
 		this.#flags = new URLSearchParams(location.search);
 		this.#calm = matchMedia('(prefers-reduced-motion: reduce)');
-		const stage = (this.#stage = makeStage(canvas));
+		const stage = (this.#stage = makeStage(canvas, { sized: () => this.sized++ }));
 		// Only at first: whoever comes back from the wiki keeps what they chose.
 		if (!this.ready && matchMedia('(pointer: coarse)').matches) this.pace = 'touch';
 		if (read('sound') === false) this.toggleSound(false);
@@ -173,7 +202,8 @@ class Session {
 		let request = 0;
 		const frame = (now: number) => {
 			request = requestAnimationFrame(frame); // first, so one bad frame can't end the show
-			const elapsed = Math.min(0.1, (now - last) / 1000);
+			// The first frame can be from before the game had even started.
+			const elapsed = Math.max(0, Math.min(0.1, (now - last) / 1000));
 			last = now;
 			this.#advance(elapsed);
 			stage.draw(this.#run, elapsed, {
@@ -191,6 +221,7 @@ class Session {
 			cancelAnimationFrame(request);
 			stage.close();
 			sound.music('quiet');
+			this.#gone(); // to the wiki, which is no screen of its own
 		};
 	}
 
@@ -200,12 +231,9 @@ class Session {
 		if (this.#shown) void this.#renew();
 		this.keep(); // first, while this is still the run's own night
 		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
-		const played = !!this.#run;
 		this.#run = null;
 		this.unfinished = this.#left();
 		this.#shuffle();
-		this.#stage?.reset();
-		if (played) this.#stage?.light({ dark: true });
 		this.learned = !!read('learned');
 		this.results = read<Result[]>('runs') ?? [];
 		this.best = this.#bestScore();
@@ -228,18 +256,21 @@ class Session {
 	}
 
 	records() {
-		this.#show('records');
+		this.#show('records', 'records');
 	}
 
 	/** Starts a fresh telling of tonight's tale: until dawn, or until the granary is empty. */
 	async begin(endless = false) {
-		if (this.#beginning) return;
-		this.#beginning = true;
+		if (this.off) return;
+		this.off = true;
 		sound.wake();
 		const from = this.#shown;
-		this.#ranked = this.#fixed() ? null : await online.take();
-		this.#beginning = false;
+		// The way there starts at once, whoever hands out the run.
+		this.#stage?.reset();
+		this.#travel('play', endless ? 'endless' : 'play');
+		const ranked = this.#fixed() ? null : await online.take();
 		if (this.#shown !== from) return; // gone elsewhere, even if back by now
+		this.#ranked = ranked;
 		if (this.#ranked) {
 			this.number = this.#ranked.night;
 			this.best = this.#bestScore();
@@ -251,8 +282,6 @@ class Session {
 		this.tale = this.#night.tale.title;
 		this.over = false;
 		this.#spare = 0;
-		this.#stage?.reset();
-		this.#stage?.light(this.screen === 'title' ? { company: true, dims: true } : { dark: true });
 		this.#tally();
 		this.#show('play');
 		sound.newSong();
@@ -302,7 +331,7 @@ class Session {
 
 	/** Goes on with the run that was left, from the very moment it was. */
 	continue() {
-		if (this.#beginning) return;
+		if (this.off) return;
 		const left = this.#left(); // another tab may have gone further, or finished it
 		if (!left) return this.menu();
 		sound.wake();
@@ -327,7 +356,6 @@ class Session {
 		this.#run = run;
 		this.#stage?.reset();
 		this.#stage?.fill(run.listeners, this.#shade());
-		this.#stage?.light({ dark: true });
 		this.#tally();
 		sound.newSong();
 		if (run.phase === 'charm') this.#offer(run);
@@ -361,9 +389,8 @@ class Session {
 		sound.wake();
 		this.#run = newRun(this.#night, this.pace);
 		this.#stage?.reset();
-		this.#stage?.light({ company: true });
 		this.#teach(0);
-		this.#show('lesson');
+		this.#show('lesson', 'learn');
 		sound.newSong();
 		sound.music('play', 0);
 	}
@@ -407,6 +434,8 @@ class Session {
 
 	/** One letter from a key or a thumb. It counts now, not at the next frame. */
 	letter(character: string) {
+		// The menu is gone and the run isn't there yet, so there's no word that it could belong to.
+		if (this.off) return;
 		if (this.words.length) return this.#spell(character);
 		const run = this.#run;
 		if (!run || (this.screen !== 'play' && this.screen !== 'lesson')) return;
@@ -433,26 +462,17 @@ class Session {
 		else sound.letter();
 	}
 
-	/** The card that was picked lights up, and its picture flies off to stand by the granary. */
+	/** The upgrade that was picked lights up in the village, and then the show goes on with it. */
 	#take(charm: Charm) {
 		const run = this.#run;
 		if (this.taken || run?.phase !== 'charm' || !offered(run).includes(charm)) return;
 		this.taken = charm;
+		this.#stage?.take(charm);
 		sound.gain();
 		setTimeout(
 			() => {
 				this.taken = null;
 				if (this.#run !== run) return;
-				const picture = document
-					.querySelector(`[data-picture="${charm}"]`)
-					?.getBoundingClientRect();
-				const cloth = document.querySelector('[data-stage]')?.getBoundingClientRect();
-				if (picture && cloth)
-					this.#stage?.gain(
-						charm,
-						picture.x + picture.width / 2 - cloth.x,
-						picture.y + picture.height / 2 - cloth.y
-					);
 				const before = this.#snapshot(run);
 				choose(run, charm);
 				this.#spare = 0;
@@ -465,6 +485,7 @@ class Session {
 
 	#offer(run: Run) {
 		this.offers = offered(run);
+		this.#stage?.offer(this.offers);
 		this.#show('charm');
 		this.keep();
 		sound.music('hush');
@@ -517,7 +538,7 @@ class Session {
 			pace: this.pace,
 			endless: this.screen === 'ending' ? this.endless : board.endless
 		});
-		this.#show('board');
+		this.#show('board', 'board');
 	}
 
 	leaveBoard() {
@@ -588,12 +609,46 @@ class Session {
 	/** Browsers only allow sound after a key press or a tap. */
 	wake = () => sound.wake();
 
-	#show(screen: Screen) {
-		this.spelled = '';
+	/** Whatever was on its way to the screen that's left now comes too late. */
+	#gone() {
 		this.#shown++;
+		this.off = false;
+	}
+	#show(screen: Screen, spot?: Spot) {
+		this.spelled = '';
+		this.#gone();
 		if (screen !== this.screen) this.turn++;
+		this.#travel(PLACES[screen] ?? this.way.to, spot);
 		this.screen = screen;
 	}
+	/** Sends the stage on its way. Nothing waits for it to arrive. */
+	#travel(to: Where, spot?: Spot) {
+		const from = this.way.to;
+		const lasts = this.#stage?.go(to, spot) ?? 0;
+		// Already on the way there: the screen that comes now still moves along with it.
+		if (from === to) {
+			if (!this.#arriving) this.way = { from, to, lasts: 0 };
+			return;
+		}
+		this.way = { from, to, lasts };
+		clearTimeout(this.#arriving);
+		this.#arriving = window.setTimeout(() => (this.#arriving = 0), lasts * 1000);
+		if (to === 'board' && !this.#calm?.matches)
+			setTimeout(() => this.way.to === 'board' && sound.stole(), lasts * LANDS * 1000);
+	}
+	/** Set until the stage has arrived. */
+	#arriving = 0;
+	get arriving() {
+		return !!this.#arriving;
+	}
+
+	/** Lights up a place on the map, or an upgrade in the village. */
+	point = (spot: Spot | null) => this.#stage?.point(spot);
+	want = (charm: Charm | null) => this.#stage?.want(charm);
+	/** Where the names on the map go, and how much room they take there. */
+	signs = () => this.#stage?.signs() ?? null;
+	ahead = () => this.#stage?.ahead() ?? { x: 0, y: 0, by: 0 };
+	hang = (boxes: Partial<Record<Spot, Box>>) => this.#stage?.hang(boxes);
 
 	/** Other words, other guests, other charms: every run draws its own number. */
 	#shuffle(ranked?: number) {

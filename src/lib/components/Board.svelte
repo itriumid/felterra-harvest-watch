@@ -2,8 +2,9 @@
 	import { board } from '#lib/board.svelte.js';
 	import { focused } from '#lib/focus.js';
 	import { session } from '#lib/session.svelte.js';
+	import { swings } from '#lib/ways.js';
 	import Pace from './Pace.svelte';
-	import Panel from './Panel.svelte';
+	import Stand from './Stand.svelte';
 	import Switch from './Switch.svelte';
 
 	const SPANS = [
@@ -18,35 +19,38 @@
 	const ever = $derived(board.span === 'ever');
 </script>
 
-<Panel>
-	<h2>{ever ? 'The best tellers of all time' : "Tonight's best tellers"}</h2>
+<Stand title={ever ? 'The best tellers of all time' : "Tonight's best tellers"}>
 	<div class="choices">
 		<Switch
 			legend="Which telling"
 			choices={TELLINGS}
 			value={board.endless ? 'endless' : 'dawn'}
 			onchoose={(telling) => board.read({ endless: telling === 'endless' })}
+			small
 		/>
 		<Switch
 			legend="Which board"
 			choices={SPANS}
 			value={board.span}
 			onchoose={(span) => board.read({ span })}
+			small
 		/>
-		<Pace value={board.pace} onchoose={(pace) => board.read({ pace })} />
+		<Pace value={board.pace} onchoose={(pace) => board.read({ pace })} small />
 	</div>
 	{#if board.problem}
-		<p role="alert">{board.problem}</p>
+		<p class="cut note" role="alert">{board.problem}</p>
 		<button type="button" class="plaque quiet" onclick={() => board.read()}> Try again </button>
 	{:else if !board.rows}
-		<p class="how">Fetching the board.</p>
+		<p class="cut note">Fetching the board.</p>
 	{:else if !board.rows.length}
-		<p>Nobody has told {ever ? 'a' : "tonight's"} story yet. You could be first.</p>
+		<p class="cut note">
+			Nobody has told {ever ? 'a' : "tonight's"} story yet. You could be first.
+		</p>
 	{:else}
 		<!-- A long board scrolls by itself, so it has to be reachable without a mouse. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div class="rows" role="region" aria-label="The board" tabindex="0">
-			<table>
+			<table class="slats">
 				<thead>
 					<tr><th>Place</th><th>Name</th><th>Score</th><th>Chain</th></tr>
 				</thead>
@@ -55,7 +59,7 @@
 						{#if index && row.place > board.rows[index - 1].place + 1}
 							<tr class="gap" aria-hidden="true"><td colspan="4">⋮</td></tr>
 						{/if}
-						<tr class={{ you: row.you }}>
+						<tr class={{ you: row.you }} in:swings|global={{ index }}>
 							<td class="number">{row.place.toLocaleString('en-US')}</td>
 							<td>
 								{row.name + (row.you ? ' (you)' : '')}
@@ -68,29 +72,38 @@
 			</table>
 		</div>
 	{/if}
-	{#if board.rows}
-		<p class="fresh">
-			<button
-				type="button"
-				class="link"
-				role="switch"
-				aria-checked={board.live}
-				aria-label="Live updates"
-				onclick={() => board.setLive(!board.live)}
-			>
-				Live updates: {board.live ? 'on' : 'off'}
-			</button>
-			<button type="button" class="link" aria-label="Refresh" onclick={() => board.refresh()}>
-				{board.fresh || 'Refresh'}
-			</button>
-			<span class="said" role="status">{board.fresh}</span>
+	<div class="cut foot">
+		{#if board.rows}
+			<p class="fresh">
+				<button
+					type="button"
+					class="link"
+					role="switch"
+					aria-checked={board.live}
+					aria-label="Live updates"
+					onclick={() => board.setLive(!board.live)}
+				>
+					Live updates: {board.live ? 'on' : 'off'}
+				</button>
+				<button type="button" class="link" aria-label="Refresh" onclick={() => board.refresh()}>
+					{board.fresh || 'Refresh'}
+				</button>
+				<span class="said" role="status">{board.fresh}</span>
+			</p>
+		{/if}
+		<p class="how">
+			{ever
+				? 'Your best run on any night counts. Scores by earlier rules are kept, but not shown.'
+				: 'A new board opens at midnight UTC. Your best run of the night counts.'}
 		</p>
-	{/if}
-	<p class="how">
-		{ever
-			? 'Your best run on any night counts. Scores by earlier rules are kept, but not shown.'
-			: 'A new board opens at midnight UTC. Your best run of the night counts.'}
-	</p>
+		{#if board.player}
+			<p>
+				You're {board.player}.
+				<button type="button" class="link" onclick={() => session.join()}>Change name</button>
+				<button type="button" class="link" onclick={() => board.leave()}>Sign out</button>
+			</p>
+		{/if}
+	</div>
 	<div class="row">
 		<button type="button" class="plaque" onclick={() => session.leaveBoard()} {@attach focused}>
 			{session.origin === 'ending' ? 'Back to your run' : 'Back to the menu'}
@@ -99,34 +112,52 @@
 			<button type="button" class="plaque quiet" onclick={() => session.join()}>Sign in</button>
 		{/if}
 	</div>
-	{#if board.player}
-		<p>
-			You're {board.player}.
-			<button type="button" class="link" onclick={() => session.join()}>Change name</button>
-			<button type="button" class="link" onclick={() => board.leave()}>Sign out</button>
-		</p>
-	{/if}
-</Panel>
+</Stand>
 
 <style>
 	.choices {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 0.5rem 0.75rem;
+		gap: 0.4rem 0.7rem;
+	}
+	.note {
+		padding: 0.8rem 1.5rem 0.9rem;
+		margin-block: 1.2rem;
 	}
 	.rows {
-		width: min(30rem, 100%);
+		width: 100%;
 		min-height: 9rem;
-		max-height: 46vh;
+		max-height: calc(100cqh - var(--crowd) - 24.5rem);
 		overflow-y: auto;
+		scrollbar-color: #6b4334 transparent;
+		perspective: 1200px;
 	}
-	/* On a short screen the whole panel scrolls. Two things that scroll would leave no room for either. */
-	@media (max-height: 30rem) {
+	/* On a short screen the whole board scrolls. Two things that scroll would leave no room for either. */
+	@media (max-height: 40rem) {
 		.rows {
 			max-height: none;
 			overflow: visible;
 		}
+	}
+	table :is(th, td):nth-child(2) {
+		width: 60%;
+		text-align: left;
+	}
+	/* Whoever is first hangs on the best wood. */
+	tbody tr:first-child:not(.you) {
+		--face: var(--ink);
+	}
+	tbody tr:first-child {
+		font-size: 1.15em;
+	}
+	/* What's written under the slats. */
+	.foot {
+		display: grid;
+		justify-items: center;
+		gap: 0.1rem;
+		width: 100%;
+		padding: 0.5rem 1rem 0.65rem;
 	}
 	.fresh {
 		display: flex;
@@ -141,46 +172,24 @@
 		height: 1px;
 		overflow: hidden;
 	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
-	}
-	th,
-	td {
-		padding: 0.35rem 0.7rem;
-		text-align: right;
-	}
-	th {
-		font-weight: 500;
-		font-size: 0.9375rem;
-	}
-	:is(th, td):nth-child(2) {
-		text-align: left;
-		width: 60%;
-		overflow-wrap: anywhere;
-	}
-	tbody tr {
-		border-top: 1.5px solid #1d100e2e;
-	}
 	/* Everyone between the hundredth and the player. */
 	.gap td {
+		padding-block: 0;
 		text-align: center;
 		line-height: 1;
 	}
-	.you {
-		background: var(--gold);
-	}
-	@media (max-width: 40rem) and (min-height: 30rem) {
+	@media (max-width: 40rem) {
+		.choices {
+			gap: 0.3rem;
+		}
 		.rows {
-			max-height: 30vh;
+			max-height: calc(100cqh - var(--crowd) - 27rem);
 		}
 	}
-	@media (max-width: 40rem) {
-		th,
-		td {
-			padding-inline: 0.45rem;
+	@media (max-width: 40rem) and (max-height: 48rem) {
+		.rows {
+			max-height: none;
+			overflow: visible;
 		}
 	}
 </style>
