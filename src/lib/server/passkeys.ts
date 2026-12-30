@@ -112,7 +112,7 @@ export async function finishNew(answer: RegistrationResponseJSON, url: URL) {
 		if (String(problem).includes('UNIQUE')) error(409, TAKEN);
 		throw problem;
 	}
-	return { player, name, words };
+	return { player, name, since: 0, words };
 }
 
 /** Begins a new passkey for the player these words belong to. */
@@ -157,15 +157,18 @@ export async function finishAgain(answer: RegistrationResponseJSON, url: URL) {
 	if (!done.at(-1)!.meta.changes) error(422, UNKNOWN);
 	const name = await nameOf(player, now);
 	if (!name) error(400, FAILED);
-	return { player, name, words };
+	return { player, name, since: now, words };
 }
 
-/** Gives a player new words. The ones before stop working. */
-export async function renewWords(player: string) {
+/** Gives a player new words, unless they were recovered since they showed their passkey. The ones before stop working. */
+export async function renewWords(player: string, since: number) {
 	const words = makeWords();
-	await env.DATABASE.prepare('UPDATE players SET recovery = ? WHERE id = ?')
-		.bind(await hashWords(words), player)
+	const { meta } = await env.DATABASE.prepare(
+		'UPDATE players SET recovery = ? WHERE id = ? AND since = ?'
+	)
+		.bind(await hashWords(words), player, since)
 		.run();
+	if (!meta.changes) error(400, FAILED);
 	return words;
 }
 
@@ -185,12 +188,12 @@ export async function rename(player: string, name: string) {
 }
 
 /**
- * What a player is called now, or null when a sign-in from this moment no longer counts. Their cookie may
- * be from before they changed their name, or before they lost a passkey.
+ * What a player is called now, or null when they were recovered after this sign-in. Their cookie may be
+ * from before they changed their name, or before they lost a passkey.
  */
-export const nameOf = (player: string, signedIn: number) =>
-	env.DATABASE.prepare('SELECT name FROM players WHERE id = ? AND since <= ?')
-		.bind(player, signedIn)
+export const nameOf = (player: string, since: number) =>
+	env.DATABASE.prepare('SELECT name FROM players WHERE id = ? AND since = ?')
+		.bind(player, since)
 		.first<string>('name');
 
 export async function askKnown(url: URL) {
@@ -205,11 +208,18 @@ export async function askKnown(url: URL) {
 export async function finishKnown(answer: AuthenticationResponseJSON, url: URL) {
 	const { id, player: forNew } = await recall(answer);
 	const known = await env.DATABASE.prepare(
-		`SELECT passkeys.id, player, public_key, counter, name
+		`SELECT passkeys.id, player, public_key, counter, name, since
 		FROM passkeys JOIN players ON players.id = player WHERE passkeys.id = ?`
 	)
 		.bind(String(answer.id))
-		.first<{ id: string; player: string; public_key: number[]; counter: number; name: string }>();
+		.first<{
+			id: string;
+			player: string;
+			public_key: number[];
+			counter: number;
+			name: string;
+			since: number;
+		}>();
 	if (!known || forNew) error(400, 'That passkey is not known here.');
 	const { verified, authenticationInfo } = await verifyAuthenticationResponse({
 		response: answer,
@@ -223,8 +233,11 @@ export async function finishKnown(answer: AuthenticationResponseJSON, url: URL) 
 		...here(url)
 	}).catch(() => ({ verified: false, authenticationInfo: undefined }));
 	if (!verified || !authenticationInfo) error(400, FAILED);
-	await env.DATABASE.prepare('UPDATE passkeys SET counter = ?, used_at = ? WHERE id = ?')
+	const { meta } = await env.DATABASE.prepare(
+		'UPDATE passkeys SET counter = ?, used_at = ? WHERE id = ?'
+	)
 		.bind(authenticationInfo.newCounter, Date.now(), known.id)
 		.run();
-	return { player: known.player, name: known.name };
+	if (!meta.changes) error(400, FAILED); // it was replaced a moment ago
+	return { player: known.player, name: known.name, since: known.since };
 }

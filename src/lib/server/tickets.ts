@@ -15,6 +15,8 @@ export interface Ticket {
 export interface Pass {
 	player: string;
 	name: string;
+	/** Their last recovery when they signed in. Passes from before there were any have none. */
+	since?: number;
 	ends: number;
 }
 interface Notes {

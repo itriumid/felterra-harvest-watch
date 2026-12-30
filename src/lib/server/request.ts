@@ -49,12 +49,16 @@ export async function signedIn({ cookies }: RequestEvent): Promise<Pass | null> 
 /** Who is signed in and still may be, under the name they have now. Losing a passkey ends every sign-in. */
 export async function welcome(event: RequestEvent) {
 	const pass = await signedIn(event);
-	const name = pass && (await nameOf(pass.player, pass.ends - KEEPS * 1000));
-	return name ? { player: pass.player, name } : null;
+	const name = pass && (await nameOf(pass.player, pass.since ?? 0));
+	return name ? { player: pass.player, name, since: pass.since ?? 0 } : null;
 }
 
-export async function signIn({ cookies, url }: RequestEvent, player: string, name: string) {
-	const pass = { player, name, ends: Date.now() + KEEPS * 1000 };
+/** `since` comes from the same look at the database that proved who it is, so a recovery meanwhile ends this, too. */
+export async function signIn(
+	{ cookies, url }: RequestEvent,
+	{ player, name, since }: { player: string; name: string; since: number }
+) {
+	const pass = { player, name, since, ends: Date.now() + KEEPS * 1000 };
 	cookies.set(COOKIE, await sign('pass', pass, ticketKey()), {
 		path: '/harvest-watch/api',
 		maxAge: KEEPS,

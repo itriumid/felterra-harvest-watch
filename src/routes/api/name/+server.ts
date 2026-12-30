@@ -12,6 +12,6 @@ export const POST: RequestHandler = async (event) => {
 	const read = readName((await readJson(event.request, 1024)).name);
 	if ('problem' in read) error(422, read.problem);
 	await rename(you.player, read.name);
-	await signIn(event, you.player, read.name);
+	await signIn(event, { ...you, name: read.name });
 	return json({ name: read.name });
 };

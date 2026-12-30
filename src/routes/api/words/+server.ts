@@ -10,11 +10,11 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async (event) => {
 	await notTooOften('words', event.getClientAddress());
 	const answer = await readJson(event.request, 16 * 1024);
-	const { player, name } = await finishKnown(
+	const known = await finishKnown(
 		answer as unknown as Parameters<typeof finishKnown>[0],
 		event.url
 	);
-	const words = await renewWords(player);
-	await signIn(event, player, name);
-	return json({ name, words });
+	const words = await renewWords(known.player, known.since);
+	await signIn(event, known);
+	return json({ name: known.name, words });
 };
