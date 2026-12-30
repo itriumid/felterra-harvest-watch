@@ -152,6 +152,8 @@ export class Referee {
 			this.#again(seat);
 		}
 		const mine = seats[seat];
+		// Until it begins, whoever left can still think better of it.
+		if (this.kept.begins === null) mine.left = false;
 		Object.assign(mine, { here: !mine.left, heard: now });
 		if (this.kept.begins === null) mine.name = name; // they may have signed in since
 		this.#seated(seat);

@@ -105,6 +105,21 @@ test('a friend who comes while the other is away takes the seat beside theirs', 
 	assert.equal(waiting.seatOf(hello('third')), 0, 'nobody is in it, and it has not begun');
 });
 
+test('whoever leaves before it begins can come back, and then it begins', () => {
+	const waiting = new Referee(() => {}, START);
+	waiting.hello(hello('first'), null, START);
+	waiting.hello(hello('second'), null, START);
+	waiting.hear(1, { say: 'leave' }, START);
+	waiting.hear(0, { say: 'ready', delay: 40 }, START);
+	assert.equal(waiting.hello(hello('second'), null, START), 1);
+	assert.equal(waiting.kept.begins, null);
+	waiting.hear(1, { say: 'ready', delay: 40 }, START);
+	assert.equal(waiting.kept.begins, START + LEAD);
+	waiting.hear(1, { say: 'leave' }, START);
+	waiting.hello(hello('second'), null, START);
+	assert.deepInclude(waiting.kept.verdict, { won: 0, because: 'left' }, 'but not after that');
+});
+
 test('the referee comes to the same scores as both browsers, and names the winner', () => {
 	const match = table([75, 45]);
 	match.play(600);
