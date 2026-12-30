@@ -117,7 +117,7 @@ test('the stage sets off at once, however long the server takes to hand out a ru
 	const play = page.getByRole('button', { name: 'play' });
 	await expect(play).toBeVisible();
 	// The game gives up on the server after a second. On this clock that second never passes.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000); // slow machines need a while to ask
 	await play.click();
 	await page.clock.runFor(500);
 	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toHaveCount(0);
@@ -146,7 +146,7 @@ test('whoever leaves for the library while a run is on its way finds the menu ag
 	await page.getByRole('link', { name: 'Back to the game' }).click();
 	await expect(play).toBeVisible();
 	// As above: the run can't come before it's allowed to.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000); // slow machines need a while to ask
 	await play.click();
 	await page.clock.runFor(100);
 	await page.goBack();
@@ -283,17 +283,11 @@ test("a problem that isn't ours is never shown word for word", async ({ page }) 
 	await expect(page.getByText('sitekey')).toHaveCount(0);
 });
 
-test('a player makes a passkey, stands on the board, and comes back to it', async ({
-	page,
-	playwright,
-	baseURL,
-	forgive
-}, { project }) => {
-	test.skip(project.name !== 'chrome', 'Only Chrome lends tests a passkey');
-	forgive(/status of (409|422)/); // names that are refused on purpose
+/** Lends Chrome a passkey device that always says yes. */
+async function lendPasskeys(page: Page) {
 	const devtools = await page.context().newCDPSession(page);
 	await devtools.send('WebAuthn.enable');
-	await devtools.send('WebAuthn.addVirtualAuthenticator', {
+	const { authenticatorId } = await devtools.send('WebAuthn.addVirtualAuthenticator', {
 		options: {
 			protocol: 'ctap2',
 			transport: 'internal',
@@ -303,6 +297,21 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 			automaticPresenceSimulation: true
 		}
 	});
+	return { devtools, authenticatorId };
+}
+
+/** The six words on the leaf that's shown now. */
+const wordsOn = (page: Page) => page.locator('section.panel:not([inert]) li').allTextContents();
+
+test('a player makes a passkey, stands on the board, and comes back to it', async ({
+	page,
+	playwright,
+	baseURL,
+	forgive
+}, { project }) => {
+	test.skip(project.name !== 'chrome', 'Only Chrome lends tests a passkey');
+	forgive(/status of (409|422)/); // names that are refused on purpose
+	await lendPasskeys(page);
 	await passBotCheck(page);
 	const name = `Crow${Date.now().toString(36)}`;
 	const night = nightAt(Date.now());
@@ -341,6 +350,8 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await expect(page.getByRole('alert')).toHaveText('Please choose another name.');
 	await page.getByLabel('Your name on the board').fill(name);
 	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await expect(page.getByRole('heading', { name: 'A leaf to keep' })).toBeVisible();
+	await page.getByRole('button', { name: 'Done' }).click();
 	await page.clock.runFor(200);
 	await expect(page.getByText(`${name}, you're number`)).toBeVisible();
 	await page.getByRole('button', { name: 'See the board' }).click();
@@ -392,6 +403,7 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await page.getByLabel('Your name on the board').fill(name);
 	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await page.getByRole('button', { name: 'Done' }).click();
 	await change(other.toUpperCase());
 	await expect(page.getByRole('alert')).toHaveText('That name is taken.');
 
@@ -414,4 +426,97 @@ test('a player makes a passkey, stands on the board, and comes back to it', asyn
 	expect(saved.status()).toBe(401);
 	const renamed = await stranger.post('/harvest-watch/api/name', { data: { name: 'Nobody' } });
 	expect(renamed.status()).toBe(401);
+});
+
+test('six words bring back a player whose passkey is lost, once', async ({
+	page,
+	playwright,
+	baseURL,
+	forgive
+}, { project }) => {
+	test.skip(project.name !== 'chrome', 'Only Chrome lends tests a passkey');
+	forgive(/status of 422/); // words that are refused on purpose
+	const { devtools, authenticatorId } = await lendPasskeys(page);
+	await passBotCheck(page);
+	const name = `Toad${Date.now().toString(36)}`;
+	const lost = async (words: string) => {
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await page.getByRole('button', { name: 'I lost my passkey' }).click();
+		await page.getByLabel('Type the six words on your leaf').fill(words);
+		await page.getByRole('button', { name: 'Make a new passkey' }).click();
+	};
+	const leaf = page.getByRole('heading', { name: 'A leaf to keep' });
+	const done = () => page.getByRole('button', { name: 'Done' }).click();
+
+	await page.goto('/harvest-watch');
+	await page.getByRole('button', { name: 'board' }).click();
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByLabel('Your name on the board').fill(name);
+	await page.getByRole('button', { name: 'Save with a passkey' }).click();
+	await expect(leaf).toBeVisible();
+	const first = await wordsOn(page);
+	expect(first).toHaveLength(6);
+	const saved = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Save as a picture' }).click();
+	expect((await saved).suggestedFilename()).toBe(`harvest-watch-recovery-${name}.png`);
+	await done();
+	await expect(page.getByText(`You're ${name}.`)).toBeVisible();
+
+	// Another device that's still signed in, and then the passkey is gone.
+	const elsewhere = await playwright.request.newContext({
+		baseURL,
+		extraHTTPHeaders: { Origin: baseURL! },
+		storageState: await page.context().storageState()
+	});
+	const whoElsewhere = async () =>
+		(await (await elsewhere.get('/harvest-watch/api/board?pace=keyboard')).json()).player;
+	expect(await whoElsewhere()).toBe(name);
+	await devtools.send('WebAuthn.clearCredentials', { authenticatorId });
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page.getByText(`You're ${name}.`)).toHaveCount(0);
+
+	await lost([...first].reverse().join(' '));
+	await expect(page.getByRole('alert')).toContainText("We don't know those six words.");
+	await page.getByLabel('Type the six words on your leaf').fill(first.join(', ').toUpperCase());
+	await page.getByRole('button', { name: 'Make a new passkey' }).click();
+	await expect(leaf).toBeVisible();
+	const second = await wordsOn(page);
+	expect(second).not.toEqual(first);
+	await done();
+	await expect(page.getByText(`You're ${name}.`)).toBeVisible();
+
+	// Every sign-in from before has ended, for reading and for changing anything.
+	expect(await whoElsewhere()).toBeNull();
+	const renamed = await elsewhere.post('/harvest-watch/api/name', { data: { name: 'Thief' } });
+	expect(renamed.status()).toBe(401);
+
+	// New words, for whoever still has their passkey. The ones before stop working, used or not.
+	await page.getByRole('button', { name: 'Recovery words' }).click();
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/words', async (route) => {
+		await held;
+		await route.continue();
+	});
+	const making = page.waitForRequest('**/api/words');
+	await page.getByRole('button', { name: 'Get a new leaf' }).click();
+	await making;
+	// Leaving now would leave them with neither the old words nor the new ones.
+	await expect(page.getByRole('button', { name: 'Not now' })).toBeDisabled();
+	answer();
+	await expect(leaf).toBeVisible();
+	const third = await wordsOn(page);
+	await done();
+	for (const [words, status] of [
+		[first, 422],
+		[second, 422],
+		[third, 200]
+	] as const) {
+		const data = { words: words.join(' '), token: 'XXXX.DUMMY.TOKEN.XXXX' };
+		expect((await elsewhere.post('/harvest-watch/api/recover', { data })).status()).toBe(status);
+	}
+	const unproven = await elsewhere.post('/harvest-watch/api/recover', {
+		data: { words: third.join(' ') }
+	});
+	expect(unproven.status()).toBe(403);
 });

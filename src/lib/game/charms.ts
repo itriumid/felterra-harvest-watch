@@ -251,5 +251,11 @@ const FITS: Record<Figure, [x: number, y: number, scale: number]> = {
 	rabbit: [2, 10, 0.34],
 	kancil: [2, 4, 0.36],
 	anansi: [-3, 5, 0.33],
-	tanuki: [-4, 15, 0.34]
+	tanuki: [-4, 15, 0.34],
+	toad: [0, 7, 0.36],
+	tortoise: [0, 7, 0.35],
+	donkey: [2, 8, 0.34],
+	hedgehog: [0, 2, 0.36],
+	crane: [0, 4, 0.36],
+	firebird: [-9, 3, 0.33]
 };

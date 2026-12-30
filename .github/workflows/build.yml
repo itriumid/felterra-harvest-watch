@@ -1,7 +1,7 @@
 name: Build
 
-# Type-checks, lints, tests and builds the site on every pull request, then tests the built site in
-# desktop and phone browsers. It deploys nothing.
+# Type-checks, lints, tests and builds the site on every pull request, and tests the built site in
+# desktop and phone browsers, each on a machine of its own. It deploys nothing.
 on:
   pull_request:
   push:
@@ -16,10 +16,10 @@ concurrency:
 permissions: {}
 
 jobs:
-  build:
-    name: Build
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -46,6 +46,39 @@ jobs:
       - name: Test
         run: pnpm test
 
+  browsers:
+    name: Browser tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      # One browser's failure says nothing about the others.
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              name: Chrome and Android,
+              engine: chromium,
+              projects: --project chrome --project android
+            }
+          - { name: Safari, engine: webkit, projects: --project safari }
+          - { name: iPhone, engine: webkit, projects: --project iphone }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The pnpm version comes from package.json's packageManager field.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       # Before the build, which copies the local settings into its output for the preview server.
       - name: Make the local database and settings
         run: pnpm database
@@ -53,9 +86,21 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # Playwright's version comes from the lockfile, so the browsers match it.
-      - name: Install the browsers
-        run: pnpm exec playwright install --with-deps chromium webkit
+      # Playwright's version comes from the lockfile, so the browser matches it.
+      - name: Install the browser
+        run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
 
       - name: Browser tests
-        run: pnpm test:browser
+        run: pnpm test:browser ${{ matrix.projects }}
+
+  # The one check that `main` requires. It always runs, because a skipped check would count as passed.
+  build:
+    name: Build
+    needs: [checks, browsers]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Everything above passed
+        run: test '${{ needs.checks.result }} ${{ needs.browsers.result }}' = 'success success'

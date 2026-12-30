@@ -5,19 +5,24 @@ import type { Figure } from './game/puppets.ts';
 import {
 	CHARM_AFTER,
 	CHARMS,
+	CHOOSING,
 	CROSSING,
 	HUSH,
 	LARGEST_FLOCK,
 	MOST,
+	MOST_SENT,
+	NOTICE,
 	PACE,
 	SACK_WORTH,
 	SACKS,
+	SENDS,
 	SWARM_EVERY,
 	TAKES,
 	TICKS,
 	type Charm
 } from './game/rules.ts';
 import { WORDS, type WordKind } from './game/words.ts';
+import { GRACE } from './match.ts';
 import { RULE } from './names.ts';
 
 export interface Entry {
@@ -160,7 +165,7 @@ export const CHAPTERS: Chapter[] = [
 	{
 		id: 'tellings',
 		name: 'Ways to play',
-		about: 'Each of these has boards of its own.',
+		about: 'Until dawn and endless have boards of their own. A match is only between two friends.',
 		entries: [
 			{
 				id: 'dawn',
@@ -178,6 +183,18 @@ export const CHAPTERS: Chapter[] = [
 					'Scene after scene, each with more guests, until the granary is empty. There is no dawn, so sacks pay nothing: they only keep you going.',
 					`After every ${ORDINALS[SWARM_EVERY]} scene the swarm passes over. Every ${ORDINALS[BOSS_EVERY]} scene is led by the last guest, with the swarm right behind.`
 				]
+			},
+			{
+				id: 'friend',
+				name: 'With a friend',
+				says: [
+					'Send a friend a link, and you tell the same tale at the same moment. The crowd sits between you, and more of them turn to whoever is ahead.',
+					`Every ${ORDINALS[SENDS]} link of a chain sends a guest across. They are announced ${NOTICE / TICKS} seconds ahead. If one is on the way to you, your chain turns them back instead of sending one.`,
+					`A sent guest pays nothing, but their word can carry your chain on. There are never more than ${MOST_SENT} of them on your stage.`,
+					'Whoever runs out of rice first loses. If both stories hold until dawn, the higher score wins.',
+					`A match can't be paused, and an upgrade is chosen for you after ${CHOOSING / TICKS} seconds. If your connection drops, tell on: you have ${GRACE / 1000} seconds to come back.`
+				],
+				facts: [['Played with', 'The same as your friend: two keyboards, or two phones']]
 			},
 			{
 				id: 'paces',
@@ -232,7 +249,8 @@ export const CHAPTERS: Chapter[] = [
 				'People see a rabbit in the moon in China, Japan, Korea, India and Mexico. In Japan and Korea it pounds rice cakes, so ours brings the mallet.'
 			]),
 			last('kancil', 'Kancil the mouse-deer', [
-				'The small, clever one of Indonesian and Malaysian tales, best known for crossing a river on the backs of crocodiles who had lined up to be counted. The rolled palm leaf is the order to count them.'
+				'The small, clever one of Indonesian and Malaysian tales, best known for crossing a river on the backs of crocodiles who had lined up to be counted. The rolled palm leaf is the order to count them.',
+				'Tiger falls for another of their tricks: a gong that is really a nest of hornets.'
 			]),
 			last('anansi', 'Anansi the spider', [
 				'From the Akan people of Ghana, whose word for folk tales means spider stories. Enslaved people carried them across the sea, and they are still told in the Caribbean and America.',
@@ -240,6 +258,24 @@ export const CHAPTERS: Chapter[] = [
 			]),
 			last('tanuki', 'Tanuki', [
 				'A real animal, the Japanese raccoon dog, and a shape-changer in stories. In Bunbuku Chagama, a tanuki becomes a tea kettle to thank whoever saved them. Our tale begins there.'
+			]),
+			last('toad', 'Toad', [
+				'From Vietnam, where a toad leads the animals up to the sky to ask why it no longer rains, and is told that grinding their teeth will be enough next time. The leaf is in case it works.'
+			]),
+			last('tortoise', 'Tortoise', [
+				'The trickster of many West African tales. In this one, told by the Igbo people of Nigeria, Tortoise flies to a feast on borrowed feathers under the name All of You. The way down is how the shell got its cracks.'
+			]),
+			last('donkey', "Nasreddin's donkey", [
+				'Nasreddin is the wise fool of tales told from Turkey to Central Asia, and the donkey is there for many of them. In this one a neighbor is glad to hear that a pot had a baby, and less glad to hear that it died.'
+			]),
+			last('hedgehog', 'Hedgehog', [
+				'From a tale of northern Germany that the Brothers Grimm wrote down in the dialect it was told in. The hedgehog and his wife look just alike, so one waits at each end of the field. In ours the hare only gets tired.'
+			]),
+			last('crane', 'Crane', [
+				'From Japan, where a crane who was saved comes back as a person and weaves cloth to say thank you. Nobody may look while she works, and of course somebody does.'
+			]),
+			last('firebird', 'Firebird', [
+				'From Russian tales, where someone comes for the golden apples every night and one feather is enough to light a whole room. In ours nobody goes after her with a cage.'
 			])
 		]
 	},
@@ -280,7 +316,8 @@ export const CHAPTERS: Chapter[] = [
 				name: 'Passkeys',
 				says: [
 					'You sign in with your fingerprint, your face or your screen lock. There is no password to remember.',
-					'We keep a random number, your name and the public half of your passkey. With each run you put on the board we also keep its score, when it was played and the letters you typed, so it can be checked. Nothing else about you.'
+					'With your passkey you also get a leaf with six recovery words. If the passkey is ever lost, they bring back your name and your runs. They work once, and then you get a new leaf. Whoever has them can take your name, so keep them to yourself.',
+					'We keep a random number, your name, the public half of your passkey and a scrambled copy of your recovery words that nobody can read back. With each run you put on the board we also keep its score, when it was played and the letters you typed, so it can be checked. Nothing else about you.'
 				]
 			},
 			{

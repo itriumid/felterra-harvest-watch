@@ -201,8 +201,7 @@ test('what a menu word means comes up on hover, on focus and when held', async (
 	await page.keyboard.press('Escape');
 	await expect(tip).toHaveCount(0);
 	await page.mouse.move(2, 2);
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('ArrowDown');
+	for (let steps = 0; steps < 3; steps++) await page.keyboard.press('ArrowDown');
 	await expect(tip).toContainText('how a chain works');
 	// The mouse passing by doesn't take it from the keyboard.
 	await page.getByRole('button', { name: 'learn' }).hover();
@@ -294,6 +293,8 @@ test('the wiki meets level AA', async ({ page }) => {
 test('menus and cards can be typed, and walked with the arrows', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Phones tap');
 	await open(page);
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('button', { name: 'friend' })).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await expect(page.getByRole('button', { name: 'endless' })).toBeFocused();
 	await page.keyboard.type('play');
@@ -721,7 +722,7 @@ test('the stage is never empty, and a chain leaves its size alone', async ({ pag
 	}).toPass({ timeout: 15_000 });
 	expect(await height()).toBe(before);
 	// With the clock stopped, no frame comes to paint it again.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000); // slow machines need a while to ask
 	const { width, height: tall } = page.viewportSize()!;
 	await page.setViewportSize({ width, height: tall - 40 });
 	await expect.poll(height).not.toBe(before);
@@ -763,13 +764,14 @@ test('every name on the map has room of its own', async ({ page }) => {
 	for (const [width, height] of [
 		[360, 640],
 		[390, 844],
+		[740, 340],
 		[844, 390],
 		[820, 1180],
 		[1440, 810]
 	]) {
 		await resize(page, width, height);
 		await arrived(page);
-		await expect(names).toHaveCount(7);
+		await expect(names).toHaveCount(8);
 		const boxes = await names.evaluateAll((all) =>
 			all.map((one) => {
 				const { left, right, top, bottom } = one.getBoundingClientRect();
@@ -816,6 +818,9 @@ for (const [name, query] of [
 	['board', ''],
 	['join', ''],
 	['rename', ''],
+	['new words', ''],
+	['lost passkey', ''],
+	['leaf', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
 	['paused', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
 	['upgrades', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
@@ -834,11 +839,11 @@ for (const [name, query] of [
 				place: index + 1
 			}));
 			return route.fulfill({
-				json: { night: 1, player: name === 'rename' ? 'Tompel' : null, rows }
+				json: { night: 1, player: ['rename', 'new words'].includes(name) ? 'Tompel' : null, rows }
 			});
 		});
 		await open(page, query);
-		if (['board', 'join', 'rename'].includes(name)) {
+		if (['board', 'join', 'rename', 'new words', 'lost passkey', 'leaf'].includes(name)) {
 			await page.getByRole('button', { name: 'board' }).click();
 			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
 		}
@@ -848,7 +853,41 @@ for (const [name, query] of [
 			if (name === 'paused') await page.keyboard.press('Escape');
 			else await page.locator('.kit button').first().hover();
 		}
-		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
+		if (['join', 'lost passkey', 'leaf'].includes(name))
+			await page.getByRole('button', { name: 'Sign in' }).click();
+		if (name === 'lost passkey')
+			await page.getByRole('button', { name: 'I lost my passkey' }).click();
+		if (name === 'new words') await page.getByRole('button', { name: 'Recovery words' }).click();
+		if (name === 'leaf') {
+			// Any answer with words in it brings the leaf, so no passkey is needed to look at one.
+			await page.route('**/api/enter', (route) =>
+				route.fulfill({ json: { challenge: 'AAAA', rpId: 'localhost' } })
+			);
+			await page.route('**/api/enter/finish', (route) =>
+				route.fulfill({
+					json: { name: 'Tompel', words: 'lantern copper mango drift seven harbor' }
+				})
+			);
+			await page.evaluate(() => {
+				const answer = new ArrayBuffer(4);
+				const response = {
+					authenticatorData: answer,
+					clientDataJSON: answer,
+					signature: answer,
+					userHandle: answer
+				};
+				const get = async () =>
+					({
+						...{ id: 'AAAA', rawId: answer, type: 'public-key', response },
+						getClientExtensionResults: () => ({})
+					}) as unknown as Credential;
+				// All of it is replaced: Safari may make its own anew, and on Linux it has none.
+				Object.defineProperty(navigator, 'credentials', { value: { get } });
+				globalThis.PublicKeyCredential ??= class {} as typeof PublicKeyCredential;
+			});
+			await page.getByRole('button', { name: 'I have a passkey' }).click();
+			await expect(page.getByRole('heading', { name: 'A leaf to keep' })).toBeVisible();
+		}
 		if (name === 'rename') await page.getByRole('button', { name: 'Change name' }).click();
 		await page.waitForTimeout(300);
 		const { violations } = await new AxeBuilder({ page })

@@ -18,11 +18,13 @@ Nobody is hurt, and nobody is the villain. Everyone is equal in Felterra, includ
 
 ## A night
 
-1. **Title.** The village from the hill, on a map. Every place has its name at its foot, as a word to type: play at the little stage, endless on the road out of the valley, learn at the pavilion, the board, the wiki in the library, and records at the granary once there are any. What a name means comes up when it's hovered, focused or held. No story here.
+1. **Title.** The village from the hill, on a map. Every place has its name at its foot, as a word to type: play, and playing with a friend, at the little stage, endless on the road out of the valley, learn at the pavilion, the board, the wiki in the library, and records at the granary once there are any. What a name means comes up when it's hovered, focused or held. No story here.
 2. **Six scenes and a finale.** Dusk to deep night. After three of them, pick one of three charms: the storyteller's instruments and tricks. There are ten, and none is offered twice in a night. The choice is made up on the hill, with the village in evening light, where each one shows the place it would have. Then it goes to work during the show, and the cats do the playing: one beats the drum for every letter, one pulls the scarecrow's rope at the door, one holds the loose knot on a branch, one flies the kite that keeps the links it saved. Pointing at one or tapping it says what it does and whether it's ready, and so does the pause screen.
-3. **The finale** is the guest who won't sit down, carrying the tale's last sentence. The tale says who it is: the rhino of the forest, or someone from the world's folk tales, like the moon rabbit, Kancil, Anansi or a tanuki. They look different and play the same.
+3. **The finale** is the guest who won't sit down, carrying the tale's last sentence. The tale says who it is: the rhino of the forest, or someone from the world's folk tales, like the moon rabbit, Kancil, Anansi, a tanuki or the firebird. They look different and play the same.
 4. **The swarm,** once, right after the last guest. A great flock passes on its way south, more than anyone can answer. It never takes rice: the cats carry the sacks to safety first, and whoever isn't answered flies straight on. It can only be won from.
 5. **Dawn.** The lamp goes out, the screen turns pale, and the listeners you won over eat together. More listeners, a fuller scene.
+
+With a friend, two storytellers share one crowd. Both tell the same tale at the same moment, each on their own stage, and long chains send guests across. The audience is divided by a post, your half in the lamp's orange and your friend's in violet, and it moves toward whoever is ahead.
 
 Endless has no dawn. The swarm comes after every fifth scene, and the last guest leads every tenth.
 

@@ -106,7 +106,8 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **Passkeys belong to `itrium.id`.** `src/lib/server/passkeys.ts` and its tables keep to themselves,
   to become a service of their own when a second game needs them. `site.ts` lists the only addresses
   that may ask for one.
-- **We keep a random number, a name and public keys for each player,** and nothing else about them.
+- **We keep a random number, a name, public keys and a hash of six recovery words for each player,** and nothing
+  else about them. The words are shown once, and using them ends every sign-in from before (`since`).
 - **Players only read words we wrote.** Throw `Told` (`src/lib/told.ts`) for a problem they should hear about, and show any
   other through `tell`, which keeps the real one in the console.
 - **A page can be older than the server.** Tabs stay open across an update, so keep answering what the
@@ -114,11 +115,15 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **The bot check loads only when a name is asked for or a score goes to the board.** It's the one thing that comes from
   another address, `challenges.cloudflare.com`. Don't add a second.
 - **The game never needs the server.** Without it a run still starts within a second; it just isn't
-  checked. `?seed`, `?night` and `?auto` never ask for one.
+  checked. `?seed`, `?night` and `?auto` never ask for one. Only a match can't do without.
 - **Balance is measured.** After changing words, speeds, pay or upgrades, run `pnpm balance` and
   `pnpm balance charms`, and give the numbers before and after.
 - **A run that was left can go on.** The browser keeps its letters (`keep` in the session) and `rebuild` plays them
   again up to that moment. Whatever a run needs has to come out of its letters, or it's missing afterwards.
+- **In a match the server's clock leads.** Each browser plays its own run up to `friend.tick()`, upgrades included, so
+  nothing can pause it. `src/lib/match.ts` is all that's said between them, and `referee.ts` plays both runs again. Guests
+  are told as a total and letters by their place in the log, so a broken line loses nothing and counts nothing twice.
+- **Matches need the built game:** `tools/adapter.ts` adds the Durable Object, which `pnpm dev` doesn't have.
 - **The run isn't reactive.** It changes 60 times a second, so `src/lib/session.svelte.ts` keeps it
   as a plain object and copies out what the page shows.
 - **The loop asks for its next frame first,** and the stage ignores sizes under 2 pixels. Both keep

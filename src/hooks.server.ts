@@ -6,6 +6,7 @@ import type { Handle } from '@sveltejs/kit/hooks';
  */
 export const handle: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event);
+	if (response.status === 101) return response; // a socket for a match, whose headers are fixed
 	response.headers.set('Cache-Control', 'no-store, no-transform');
 	return response;
 };

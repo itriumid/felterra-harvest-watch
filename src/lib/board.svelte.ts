@@ -24,7 +24,8 @@ export type Standing =
 export type Span = 'tonight' | 'ever';
 
 type Address =
-	| `/api/${'join' | 'enter'}${'' | '/finish'}`
+	| `/api/${'join' | 'enter' | 'recover'}${'' | '/finish'}`
+	| '/api/words'
 	| '/api/leave'
 	| '/api/name'
 	| `/api/board${'' | `?pace=${Pace}&span=${Span}&endless=${boolean}`}`;
@@ -60,6 +61,12 @@ async function ask<Answer>(address: Address, body?: unknown): Promise<Answer> {
 	return said;
 }
 
+/** Who signed in, and their recovery words if new ones were made. */
+interface Signed {
+	name: string;
+	words?: string;
+}
+
 class Board {
 	player = $state<string | null>(null);
 	pace = $state<Pace>('keyboard');
@@ -70,6 +77,10 @@ class Board {
 	/** What went wrong on the board or while signing in, in words for the player. */
 	problem = $state('');
 	busy = $state(false);
+	/** New recovery words are being made. Whoever left now would never see them, and the ones before are gone. */
+	making = $state(false);
+	/** The recovery words that were just made. They're only here until the leaf is put away. */
+	words = $state('');
 	standing = $state.raw<Standing>({ is: 'checking' });
 
 	/** The run that just ended, once it's checked. */
@@ -264,14 +275,20 @@ class Board {
 	}
 
 	/** Makes a passkey for a new name. True when it worked. */
-	async join(name: string) {
+	join = (name: string) => this.#make('/api/join', { name });
+	/** Makes a new passkey for whoever has these recovery words. True when it worked. */
+	recover = (words: string) => this.#make('/api/recover', { words });
+
+	async #make(address: '/api/join' | '/api/recover', whose: { name: string } | { words: string }) {
 		const joined = await this.#sign(async () => {
 			const { startRegistration } = await import('@simplewebauthn/browser');
 			const optionsJSON = await ask<Parameters<typeof startRegistration>[0]['optionsJSON']>(
-				'/api/join',
-				{ name, token: await this.#proven() }
+				address,
+				{ ...whose, token: await this.#proven() }
 			);
-			return ask('/api/join/finish', await startRegistration({ optionsJSON }));
+			const passkey = await startRegistration({ optionsJSON });
+			this.making = true;
+			return ask<Signed>(`${address}/finish`, passkey);
 		});
 		// Ready for the next try, unless the player has left.
 		if (!joined && !this.#until?.aborted) this.#prove();
@@ -279,25 +296,33 @@ class Board {
 	}
 
 	/** Signs in with a passkey made before. True when it worked. */
-	enter = () =>
-		this.#sign(async () => {
-			const { startAuthentication } = await import('@simplewebauthn/browser');
-			const optionsJSON = await ask<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
-				'/api/enter',
-				{}
-			);
-			return ask('/api/enter/finish', await startAuthentication({ optionsJSON }));
-		});
+	enter = () => this.#sign(() => this.#show('/api/enter/finish'));
+	/** Has new recovery words made, for whoever shows their passkey once more. True when it worked. */
+	renew = () => this.#sign(() => this.#show('/api/words'));
+
+	/** Shows a passkey to this address. */
+	async #show(address: '/api/enter/finish' | '/api/words') {
+		const { startAuthentication } = await import('@simplewebauthn/browser');
+		const optionsJSON = await ask<Parameters<typeof startAuthentication>[0]['optionsJSON']>(
+			'/api/enter',
+			{}
+		);
+		const shown = await startAuthentication({ optionsJSON });
+		this.making = address === '/api/words';
+		return ask<Signed>(address, shown);
+	}
 
 	/** Changes the name of whoever is signed in. True when it worked. */
 	rename = (name: string) => this.#sign(() => ask('/api/name', { name }));
 
-	async #sign(how: () => Promise<{ name: string }>) {
+	async #sign(how: () => Promise<Signed>) {
 		if (this.busy) return false;
 		this.busy = true;
 		this.problem = '';
 		try {
-			this.#is((await how()).name);
+			const { name, words = '' } = await how();
+			this.#is(name);
+			this.words = words;
 			return true;
 		} catch (problem) {
 			// The browser says the same whether it was closed, timed out, or there's no passkey.
@@ -307,7 +332,7 @@ class Board {
 					: tell(problem);
 			return false;
 		} finally {
-			this.busy = false;
+			this.busy = this.making = false;
 		}
 	}
 

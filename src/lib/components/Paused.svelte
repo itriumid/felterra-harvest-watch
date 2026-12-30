@@ -7,7 +7,12 @@
 </script>
 
 <Panel>
-	<h2>The lamp is waiting</h2>
+	{#if session.live}
+		<h2>The tale goes on</h2>
+		<p>A match waits for nobody. If you leave it, your friend wins.</p>
+	{:else}
+		<h2>The lamp is waiting</h2>
+	{/if}
 	{#if session.kit.length}
 		<ul class="cut" aria-label="Your upgrades">
 			{#each session.kit as { charm, spent, now } (charm)}
@@ -27,7 +32,7 @@
 			Carry on
 		</button>
 		<button type="button" class="plaque quiet" onclick={() => session.menu()}>
-			Leave for the menu
+			{session.live ? 'Leave the match' : 'Leave for the menu'}
 		</button>
 	</div>
 </Panel>

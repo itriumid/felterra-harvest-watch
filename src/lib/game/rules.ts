@@ -13,6 +13,18 @@ export interface Guest extends Pick<Coming, 'kind' | 'sentence' | 'lane'> {
 	at: number;
 	/** How much of their sentence has been told. */
 	said: number;
+	/** The other storyteller sent them over, in a match. Their word pays nothing. */
+	sent?: boolean;
+}
+/** What a match adds to a run. */
+export interface Match {
+	/** Guests on their way from the other stage, each with the ticks until they may walk in. */
+	due: number[];
+	/** Ticks left to choose an upgrade, because a match waits for nobody. */
+	choosing: number;
+	/** How many this run has sent across, and how many it turned back before they came in. */
+	sent: number;
+	turned: number;
 }
 /** Something that happened, for the page to show and play. The rules never read these. */
 export type Happening =
@@ -24,14 +36,20 @@ export type Happening =
 	| { type: 'echo'; id: number; word: string; worth: number }
 	| { type: 'sat'; id: number; kind: Kind }
 	| { type: 'turned' | 'stole' | 'passed'; id: number }
+	| { type: 'send' | 'return' | 'announced' }
 	| { type: 'scene'; scene: number };
-/** A letter, "-" for letting go of a word, or a charm that was chosen; each at its tick. */
+/**
+ * A letter, "-" for letting go of a word, "guest" for one the other storyteller sent, or a charm that
+ * was chosen; each at its tick.
+ */
 export type Entry = [tick: number, letter: string] | [tick: number, what: 'charm', charm: Charm];
 export interface Run {
 	night: Night;
 	pace: Pace;
 	/** Scene after scene until the granary is empty, with no dawn. */
 	endless: boolean;
+	/** Only while two storytellers play each other. */
+	match: Match | null;
 	tick: number;
 	phase: 'playing' | 'charm' | 'over';
 	scene: number;
@@ -73,7 +91,7 @@ export interface Run {
  * Goes up by one whenever the same letters could score differently: a change here, in the words, or in
  * how a night is made. The server refuses runs played by other rules. A test notices a missed one.
  */
-export const RULES = 5;
+export const RULES = 6;
 /** The first rules whose scores compare with today's. The boards leave out runs from before. */
 export const COMPARES_SINCE = 5;
 export const TICKS = 60;
@@ -114,6 +132,14 @@ export const GREEDY = 4;
 const GREEDY_PAYS = 1.5;
 /** Ticks Echo rests once it has answered. */
 export const ECHO_RESTS = 3 * TICKS;
+/** In a match, a chain sends a guest to the other stage every time it grows by this much. */
+export const SENDS = 4;
+/** Ticks between hearing of a sent guest and seeing them, which is the time to turn them back. */
+export const NOTICE = 3 * TICKS;
+/** No more sent guests than this are on a stage at once. The others wait their turn. */
+export const MOST_SENT = 2;
+/** Ticks to choose an upgrade in a match. After that it's the first one. */
+export const CHOOSING = 10 * TICKS;
 /** The lantern's light reaches this far from the granary. */
 export const LIT = 320;
 
@@ -151,11 +177,12 @@ export const CHARMS = {
 	kite: { name: 'Kite String', does: 'A broken chain keeps a third of its links.' }
 };
 
-export function newRun(night: Night, pace: Pace = 'keyboard', endless = false): Run {
+export function newRun(night: Night, pace: Pace = 'keyboard', endless = false, match = false): Run {
 	return {
 		night,
 		pace,
 		endless,
+		match: match ? { due: [], choosing: 0, sent: 0, turned: 0 } : null,
 		tick: 0,
 		phase: 'playing',
 		scene: 0,
@@ -273,7 +300,9 @@ function finish(run: Run, guest: Guest) {
 	run.longest = Math.max(run.longest, run.links);
 	// A stumble on the way halves the word, but doesn't break the chain.
 	const halved = run.sloppy && !has(run, 'drum');
-	const worth = Math.round((word.length * 10 * (spared ? 1 : multiplier(run))) / (halved ? 2 : 1));
+	const worth = guest.sent
+		? 0
+		: Math.round((word.length * 10 * (spared ? 1 : multiplier(run))) / (halved ? 2 : 1));
 	run.score += worth;
 	run.events.push({
 		type: 'word',
@@ -293,6 +322,7 @@ function finish(run: Run, guest: Guest) {
 		run.events.push({ type: 'gong' });
 		lit(run, 'gong');
 	}
+	if (run.match && Math.floor(run.links / SENDS) > Math.floor(before / SENDS)) send(run, run.match);
 	if (guest.sentence && ++guest.said < guest.sentence.length) {
 		guest.word = guest.sentence[guest.said];
 		guest.at = Math.min(FAR, guest.at + TAKEN_ABACK);
@@ -304,7 +334,7 @@ function finish(run: Run, guest: Guest) {
 			.filter((one) => !one.sentence && one.word[0] === word[0])
 			.sort((first, second) => first.at - second.at)[0];
 		if (other) {
-			const same = other.word.length * 10 * (spared ? 1 : multiplier(run));
+			const same = other.sent ? 0 : other.word.length * 10 * (spared ? 1 : multiplier(run));
 			run.score += same;
 			run.rest = ECHO_RESTS;
 			run.events.push({ type: 'echo', id: other.id, word: other.word, worth: same });
@@ -312,6 +342,22 @@ function finish(run: Run, guest: Guest) {
 			seat(run, other);
 		}
 	}
+}
+
+/** A long chain helps its own stage first: it turns back a guest on the way here, or sends one across. */
+function send(run: Run, match: Match) {
+	const back = match.due.shift() !== undefined;
+	match[back ? 'turned' : 'sent']++;
+	run.events.push({ type: back ? 'return' : 'send' });
+}
+
+/** The other storyteller sent a guest. They're announced now and walk in a little later. */
+export function announce(run: Run) {
+	if (!run.match || run.phase === 'over') return false;
+	run.log.push([run.tick, 'guest']);
+	run.match.due.push(NOTICE);
+	run.events.push({ type: 'announced' });
+	return true;
 }
 
 function seat(run: Run, guest: Guest) {
@@ -335,12 +381,16 @@ export function offered({ night, charms }: Run) {
 export function choose(run: Run, charm: Charm) {
 	if (run.phase !== 'charm' || !offered(run).includes(charm)) return false;
 	run.log.push([run.tick, 'charm', charm]);
+	take(run, charm);
+	return true;
+}
+
+function take(run: Run, charm: Charm) {
 	run.charms.push(charm);
 	if (charm === 'scarecrow') run.scarecrows = 2;
 	if (charm === 'greedy') run.sacks = Math.max(1, run.sacks - 1);
 	run.phase = 'playing';
 	openScene(run);
-	return true;
 }
 
 function openScene(run: Run) {
@@ -376,7 +426,7 @@ function carried(run: Run, letter: string | null) {
 const needed = (run: Run) => target(run)?.word.at(-1) ?? (run.links ? lastLetter(run) : null);
 
 /** Someone comes in, with a word that carries the chain on if nobody else has one. */
-function arrive(run: Run, coming: Pick<Coming, 'kind' | 'lane' | 'sentence'>) {
+function arrive(run: Run, coming: Pick<Coming, 'kind' | 'lane' | 'sentence'>, sent = false) {
 	const { kind, lane, sentence } = coming;
 	const random = () => roll(run.luck);
 	let word = sentence?.[0];
@@ -397,13 +447,32 @@ function arrive(run: Run, coming: Pick<Coming, 'kind' | 'lane' | 'sentence'>) {
 		word = chooseWord(kind, letters, { heard: run.heard, sight, random });
 		run.heard.push(word);
 	}
-	run.guests.push({ kind, lane, sentence, word: word!, id: run.nextId++, at: FAR, said: 0 });
+	const guest: Guest = { kind, lane, sentence, word: word!, id: run.nextId++, at: FAR, said: 0 };
+	run.guests.push(sent ? { ...guest, sent } : guest);
 }
+
+/** Sent guests come nearer, and walk in once there's room. They stay out of the swarm's way. */
+function welcome(run: Run, match: Match) {
+	match.due = match.due.map((ticks) => Math.max(0, ticks - 1));
+	if (run.swarm !== null || match.due[0] !== 0) return;
+	if (run.guests.filter((guest) => guest.sent).length >= MOST_SENT) return;
+	match.due.shift();
+	arrive(run, { kind: 'monkey', lane: run.nextId % 2 }, true);
+}
+
+/** Does time move? In a match it does while an upgrade is chosen, too. */
+export const moving = (run: Run) =>
+	run.phase === 'playing' || (!!run.match && run.phase === 'charm');
 
 /** Moves time on by one tick. */
 export function step(run: Run) {
-	if (run.phase !== 'playing') return;
+	if (!moving(run)) return;
 	run.tick++;
+	if (run.match && run.phase === 'charm') {
+		// Nobody chose in time. A replay comes to the same choice, so it isn't recorded.
+		if (--run.match.choosing <= 0) take(run, offered(run)[0]);
+		return;
+	}
 	if (run.rest) run.rest--;
 	const pace = PACE[run.pace];
 	const quicker = 1 + run.scene * 0.07;
@@ -437,6 +506,7 @@ export function step(run: Run) {
 		run.events.push({ type: 'stole', id: guest.id });
 		if (!run.sacks) return finishNight(run, false);
 	}
+	if (run.match) welcome(run, run.match);
 	run.wait -= pace;
 	if (run.swarm !== null) {
 		if (run.swarm && run.wait <= 0) {
@@ -450,9 +520,11 @@ export function step(run: Run) {
 	} else if (run.next < run.coming.length) {
 		// A thin crowd brings the next guest sooner, so there's a choice of words to chain. Not once
 		// anyone has come some way in, though: whoever is struggling isn't sent more.
-		const clear = (share: number) => run.guests.every((guest) => guest.at > FAR * share);
+		// Whoever was sent isn't company: they come on top of the scene's own guests.
+		const own = run.match ? run.guests.filter((guest) => !guest.sent) : run.guests;
+		const clear = (share: number) => own.every((guest) => guest.at > FAR * share);
 		if (run.next > 0 && run.wait > SOON) {
-			const thin = run.guests.length < COMPANY && clear(0.78);
+			const thin = own.length < COMPANY && clear(0.78);
 			const stranded = run.links > 1 && clear(NEAR) && !carried(run, needed(run));
 			// Whoever hurries only for the chain's sake leaves the rest of the scene when it was.
 			if (!thin && stranded) run.early += run.wait - SOON;
@@ -479,6 +551,7 @@ function endScene(run: Run) {
 	if (last(run)) return finishNight(run, true);
 	if (!CHARM_AFTER.includes(run.scene)) return openScene(run);
 	run.phase = 'charm';
+	if (run.match) run.match.choosing = CHOOSING;
 	run.events.push({ type: 'charm' });
 }
 
@@ -488,25 +561,32 @@ export const accuracy = (run: Run) =>
 export const wordsAMinute = (run: Run) =>
 	run.tick ? run.correct / 5 / (run.tick / TICKS / 60) : 0;
 
+/** Goes on with a run by what was recorded next, and then up to a moment. Answers whether all of it fits. */
+export function playOn(run: Run, log: Entry[], until = 0) {
+	for (const [tick, what, charm] of log) {
+		while (run.tick < tick && moving(run)) step(run);
+		if (run.tick !== tick) return false;
+		if (what === 'charm') {
+			if (!charm || !choose(run, charm)) return false;
+		} else if (what === '-') letGo(run);
+		else if (what === 'guest') {
+			if (!announce(run)) return false;
+		} else if (type(run, what) === 'ignored') return false;
+	}
+	while (run.tick < until && moving(run)) step(run);
+	run.events.length = 0;
+	return true;
+}
+
 /** Plays a recording again up to its last letter, and then to this moment. */
 export function rebuild(
 	night: Night,
 	pace: Pace,
 	log: Entry[],
-	{ endless = false, until = 0 } = {}
+	{ endless = false, match = false, until = 0 } = {}
 ): Run | null {
-	const run = newRun(night, pace, endless);
-	for (const [tick, what, charm] of log) {
-		while (run.tick < tick && run.phase === 'playing') step(run);
-		if (run.tick !== tick) return null;
-		if (what === 'charm') {
-			if (!charm || !choose(run, charm)) return null;
-		} else if (what === '-') letGo(run);
-		else if (type(run, what) === 'ignored') return null;
-	}
-	while (run.tick < until && run.phase === 'playing') step(run);
-	run.events.length = 0;
-	return run;
+	const run = newRun(night, pace, endless, match);
+	return playOn(run, log, until) ? run : null;
 }
 
 /** Plays a recorded run again from its letters alone, the way a server would check a score. */

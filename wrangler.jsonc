@@ -22,6 +22,9 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	// Live matches, one object for each. `tools/adapter.ts` puts the class in the Worker.
+	"durable_objects": { "bindings": [{ "name": "MATCHES", "class_name": "Match" }] },
+	"migrations": [{ "tag": "matches", "new_sqlite_classes": ["Match"] }],
 	// How often one address may ask to begin or finish a run. Counted separately in each of
 	// Cloudflare's locations, so it slows a flood but isn't an exact quota.
 	"ratelimits": [

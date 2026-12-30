@@ -1,7 +1,7 @@
-import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import adapter from './tools/adapter.ts';
 
 export default defineConfig({
 	plugins: [

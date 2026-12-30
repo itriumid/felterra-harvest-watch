@@ -11,12 +11,13 @@ Play it at [play.itrium.id/harvest-watch](https://play.itrium.id/harvest-watch).
 To run it yourself, it needs Node 24 or newer, and pnpm. Run `pnpm install` and `pnpm database` once, then:
 
 - `pnpm dev`, and open http://localhost:3939/harvest-watch
+- `pnpm build && pnpm preview` for live matches, which the development server can't run
 - `pnpm phone` also lets phones on the same Wi-Fi open it, at the address it prints
 - `pnpm test` checks the rules, and `pnpm test:browser` plays the built game in Chrome, Safari's engine and two phones (`npx playwright install` gets the browsers)
 - `pnpm check` and `pnpm lint` check the types and the style
 - `pnpm balance` plays 40 nights with stand-in typists of different speeds and habits; `pnpm balance charms` shows what each upgrade is worth, until dawn and in endless, against another one from the same offer
 
-Every run has new words. Adding `?seed=5` fixes them, `?night=2` opens another evening's tale, and `?auto=60` plays by itself at 60 words a minute, with `&kit=gong,echo` to start with those upgrades and `&endless` to play without a dawn.
+Every run has new words. Adding `?seed=5` fixes them, `?night=2` opens another evening's tale, and `?auto=60` plays by itself at 60 words a minute, with `&kit=gong,echo` to start with those upgrades and `&endless` to play without a dawn. On your own computer, `?types=60` types for you in a match, so two windows can play each other.
 
 ## Where things are
 
@@ -38,7 +39,8 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 The server, which hands out runs and checks them:
 
 - `src/routes/api/`: what the browser asks
-- `src/lib/server/`: tickets, playing a recording again, names, passkeys, the bot check and the board
+- `src/lib/server/`: tickets, playing a recording again, names, passkeys, recovery words, the bot check and the board
+- `src/lib/server/referee.ts`, `match.ts`: who wins a live match, and the Durable Object it lives in; `tools/adapter.ts` puts that in the built Worker
 - `migrations/`: the database
 
 Around it:
@@ -50,6 +52,7 @@ Around it:
 - `src/lib/door.ts`: where the way from the map to the wiki leads
 - `src/lib/share.ts`: sending the picture of a run to friends
 - `src/lib/online.ts`: asking the server for runs, and having them checked
+- `src/lib/match.ts`, `friend.svelte.ts`: what's said in a live match, and the line to the friend
 - `src/lib/board.svelte.ts`, `turnstile.ts`: the board, signing in and the bot check, as the page sees them
 - `src/lib/told.ts`: what players are told when something goes wrong, and whether the page is older than the game
 - `src/lib/components/`: the screens

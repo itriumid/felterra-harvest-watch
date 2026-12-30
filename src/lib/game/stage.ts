@@ -114,6 +114,8 @@ type Passing = { from: number; lasts: number } & (
 			scale?: number;
 			gold?: boolean;
 			earned?: boolean;
+			/** It's a sentence, and stays until it can be read. */
+			said?: boolean;
 	  }
 	| { is: 'thread'; x: number; y: number; to: Point }
 	| { is: 'tap'; x: number; y: number }
@@ -122,6 +124,22 @@ interface Box extends Point {
 	width: number;
 	height: number;
 }
+/** The other storyteller in a match, as far as the stage shows them. */
+export interface Other {
+	name: string;
+	here: boolean;
+	score: number;
+	listeners: number;
+}
+/** Whoever leans to the other storyteller is lit in their color. */
+const THEIRS = { rim: '#c583bd', wood: '#5d2f5b', night: '#1c0c1e', post: '#e0a24d' };
+/** Whoever has no name on the board. */
+export const NOBODY = 'Your friend';
+/** Points both start with when the crowd is divided, so the first word doesn't decide it. */
+const EVEN = 2500;
+/** Who sits down over there. Only how many is known. */
+const STRANGERS: Kind[] = ['monkey', 'crow', 'boar', 'crow', 'monkey'];
+
 /** Who was where just before something happened, and the chain they left. */
 export interface Before {
 	guests: Map<number, Guest>;
@@ -154,6 +172,9 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 	let told: Run | null = null;
 	/** The cats who work in it, and the number they come from. */
 	let hired = { seed: 0, looks: hire(0) };
+	/** The other storyteller, and the share of the crowd that's on this side. */
+	let other: Other | null = null;
+	let share = 0.5;
 	let going: Passing[] = []; // guests on their way out of the play, and short-lived marks
 	let seats: { kind: Kind; from: number }[] = [];
 	/** When each guest came in. */
@@ -321,8 +342,13 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		const wordWidth = context.measureText(guest.word).width;
 		const aheadWidth = ahead ? context.measureText(` ${ahead}`).width : 0;
 		const carries = links(run, guest);
+		const from =
+			guest.sent && other
+				? `from ${other.name === NOBODY ? NOBODY.toLowerCase() : other.name}`
+				: '';
+		const tag = from ? size * 0.92 : 0;
 		// What a link would pay, so the chain is worth looking for.
-		const pays = carries ? `×${promised(run, guest)}` : '';
+		const pays = carries && !guest.sent ? `×${promised(run, guest)}` : '';
 		const paysWidth = pays ? size * 0.3 + context.measureText(pays).width * 0.8 : 0;
 		const [width, height] = [wordWidth + aheadWidth + paysWidth + 36, size * 1.5];
 		const x = Math.min(view.width - width - 10, Math.max(10, place.x - width / 2));
@@ -338,15 +364,15 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 				(box) =>
 					x < box.x + box.width + 8 &&
 					box.x < x + width + 8 &&
-					y < box.y + box.height + 5 &&
+					y - tag < box.y + box.height + 5 &&
 					box.y < y + height + 5
 			);
 			if (!hit) break;
 			// Up first; once there's no room above, down from there.
-			if (!down && hit.y - height - 6 < view.top + 6) down = true;
-			y = down ? hit.y + hit.height + 6 : hit.y - height - 6;
+			if (!down && hit.y - height - 6 - tag < view.top + 6) down = true;
+			y = down ? hit.y + hit.height + 6 + tag : hit.y - height - 6;
 		}
-		boxes.push({ x, y, width, height });
+		boxes.push({ x, y: y - tag, width, height: height + tag });
 		const lift = lifts.get(guest.id) ?? y - wanted;
 		const eased = lift + (y - wanted - lift) * 0.25;
 		lifts.set(guest.id, eased);
@@ -355,6 +381,8 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		const paint = () => {
 			context.save();
 			context.translate(shake, 0);
+			// First, because the word's own outline is used again further down.
+			if (from) sender(from, x + width, y, size);
 			context.font = `600 ${size}px ${WORDS}`;
 			// Light, so it stands clear of the dark puppets. Gold is only ever the chain: here, a word
 			// that would carry it on.
@@ -411,6 +439,21 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			context.restore();
 		};
 		return { x: x + 4, y: y + height / 2, paint };
+	}
+
+	/** Who sent a guest, on a small sign that stands on their word. */
+	function sender(from: string, right: number, low: number, size: number) {
+		context.save();
+		context.font = `650 ${Math.max(size * 0.68, view.legible)}px ${WORDS}`;
+		const [width, height] = [context.measureText(from).width + 24, size * 0.96];
+		context.fillStyle = THEIRS.wood;
+		carve(right - width - 8, low - height + 2, width, height);
+		context.fill();
+		context.fillStyle = CREAM;
+		context.textAlign = 'left';
+		context.textBaseline = 'middle';
+		context.fillText(from, right - width + 4, low - height / 2 + 3);
+		context.restore();
 	}
 
 	/** How the chain's thread hangs: where it begins, how far apart its words are, and how many are in sight. */
@@ -565,7 +608,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		for (const one of going) {
 			if (one.is !== 'mark' || !!one.earned !== earned) continue;
 			const share = (clock - one.from) / one.lasts;
-			context.globalAlpha = 1 - share ** 2;
+			context.globalAlpha = 1 - share ** (one.said ? 9 : 2);
 			// It lands a little too large, then settles.
 			const pop = calm.matches ? 1 : 1 + 0.35 * Math.max(0, 1 - (clock - one.from) / 0.14);
 			context.font = `${(view.tall ? 36 : 32) * (one.scale ?? 1) * pop}px ${CARVED}`;
@@ -608,19 +651,41 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			}
 		}
 		if (event.type === 'swarm') haul = { from: clock, home: null };
+		if (event.type === 'send' || event.type === 'return' || event.type === 'announced') {
+			const name = other?.name ?? NOBODY;
+			const says = {
+				send: `A guest goes to ${name === NOBODY ? NOBODY.toLowerCase() : name}`,
+				return: 'You turned a guest back',
+				announced: `${name} sends you a guest`
+			}[event.type];
+			const comes = event.type === 'announced';
+			going = going.filter((one) => one.is !== 'mark' || one.mark !== says);
+			going.push({
+				is: 'mark',
+				mark: says,
+				scale: 0.85,
+				said: true,
+				gold: !comes,
+				x: comes ? view.width - 200 : view.width / 2,
+				y: view.bottom - (comes ? 40 : 100),
+				from: clock,
+				lasts: comes ? 2.4 : 1.6
+			});
+		}
 		if (event.type === 'word' && guest) {
 			const place = placeOf(guest);
 			spoken = place;
 			missed = null;
-			going.push({
-				is: 'mark',
-				...earned(event.worth),
-				gold: event.linked && event.links > 1,
-				x: place.x,
-				y: place.y - 40,
-				from: clock,
-				lasts: 1.2
-			});
+			if (event.worth)
+				going.push({
+					is: 'mark',
+					...earned(event.worth),
+					gold: event.linked && event.links > 1,
+					x: place.x,
+					y: place.y - 40,
+					from: clock,
+					lasts: 1.2
+				});
 		}
 		if (event.type === 'sat' && guest) {
 			going.push({
@@ -949,8 +1014,24 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 		const rim = rimOf(scene.colors);
 		const from = bandFrom();
 		// Three rows are all there's room for. In a long night the newest take the oldest's seats.
-		const first = Math.max(0, seats.length + 1 - seatsAcross(view, from) * ROWS);
-		const all = seats.map((seat, index) => ({ ...seat, index: index + 1, look: undefined }));
+		const first = Math.max(
+			0,
+			seats.length + 1 + (other?.listeners ?? 0) - seatsAcross(view, from) * ROWS
+		);
+		const strangers = Array.from({ length: other?.listeners ?? 0 }, (_, index) => ({
+			kind: STRANGERS[index % STRANGERS.length],
+			from: -9
+		}));
+		const all = [...seats, ...strangers].map((seat, index) => ({
+			...seat,
+			index: index + 1,
+			look: undefined
+		}));
+		const split = from + share * (view.width - from);
+		if (other) {
+			context.fillStyle = THEIRS.night;
+			context.fillRect(split, view.bottom + 14, view.width - split, view.height);
+		}
 		// Tompel's village always sends one cat.
 		const friend = { kind: 'cat' as const, from: -9, index: 0, look: hired.looks.friend };
 		const drawn = [friend, ...all]
@@ -961,21 +1042,53 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			const { kind, x, y, look } = seat;
 			const up = calm.matches ? 1 : eased((clock - seat.from) / 0.7);
 			const who = kind === 'cat' ? 'cat' : figure(kind);
-			sit(context, view, who, { x, y, rim, up, look, clock: scene.clock });
+			const light = other && x > split ? THEIRS.rim : rim;
+			sit(context, view, who, { x, y, rim: light, up, look, clock: scene.clock });
 		}
+		if (other) sides(split, from);
 		if (!isNear('learn')) players(context, crewOf(run, lightOf(scene.colors)), rim);
+	}
+
+	/** The post between the two halves of the crowd, and whose they are. */
+	function sides(split: number, from: number) {
+		if (!other) return;
+		context.fillStyle = THEIRS.post;
+		context.fillRect(split - 4, view.bottom, 8, view.height - view.bottom);
+		const size = Math.max(view.tall ? 26 : 22, view.legible);
+		context.font = `650 ${size}px ${WORDS}`;
+		context.textAlign = 'center';
+		context.textBaseline = 'middle';
+		const sign = (text: string, left: number, right: number, wood: string) => {
+			const width = Math.min(right - left - 12, context.measureText(text).width + 30);
+			const x = (left + right) / 2;
+			context.fillStyle = wood;
+			carve(x - width / 2, view.height - size * 1.6 - 5, width, size * 1.6);
+			context.fill();
+			context.fillStyle = CREAM;
+			context.fillText(text, x, view.height - size * 0.8 - 4, width - 16);
+		};
+		sign('You', from, split, INK);
+		const name = other.name === NOBODY ? 'Friend' : other.name;
+		sign(other.here ? name : `${name} is away`, split, view.width, THEIRS.wood);
 	}
 
 	function draw(
 		run: Run | null,
 		elapsed: number,
-		{ shade, seen = true }: { shade: number; seen?: boolean }
+		{ shade, seen = true, rival = null }: { shade: number; seen?: boolean; rival?: Other | null }
 	) {
 		if (!view.width) return;
-		again = () => draw(run, 0, { shade, seen });
+		again = () => draw(run, 0, { shade, seen, rival });
 		clock += elapsed;
 		sky += (shade - sky) * Math.min(1, elapsed * 0.8);
 		if (Math.abs(shade - sky) < 0.01) sky = shade;
+		other = rival;
+		if (rival && run) {
+			const leans = (run.score + EVEN) / (run.score + rival.score + 2 * EVEN);
+			// Both always keep some, and their name has to fit.
+			const wanted = Math.min(0.72, Math.max(0.28, leans));
+			share += (wanted - share) * (calm.matches ? 1 : Math.min(1, elapsed * 1.5));
+		} else share = 0.5;
 		if (trip && clock - trip.at >= trip.lasts) trip = null;
 		if (run) {
 			told = run;
@@ -1005,7 +1118,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			aim
 		};
 		if (scene.elapsed && (isNear('map') || isNear('evening'))) live(view, scene.elapsed, clock);
-		const share = trip ? momentOf(trip, clock) : 1;
+		const way = trip ? momentOf(trip, clock) : 1;
 		context.setTransform(view.scale, 0, 0, view.scale, 0, 0);
 		if (trip && !calm.matches) {
 			// The notice board comes down hard enough to shake the ground.
@@ -1017,7 +1130,7 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 				context.fillRect(0, 0, view.width, view.height);
 				context.translate(0, Math.sin(shake * 14) * shake * 5);
 			}
-			between(scene, trip.from, trip.to, share);
+			between(scene, trip.from, trip.to, way);
 		} else arrived(scene, where);
 		if (run && seen && !calm.matches) {
 			context.save();
@@ -1027,8 +1140,8 @@ export function makeStage(canvas: HTMLCanvasElement, { sized }: { sized: () => v
 			settling(lightOf(scene.colors));
 			context.restore();
 		}
-		if (calm.matches && share < 1) {
-			context.fillStyle = `rgb(20 11 11 / ${(1 - share) * 0.7})`;
+		if (calm.matches && way < 1) {
+			context.fillStyle = `rgb(20 11 11 / ${(1 - way) * 0.7})`;
 			context.fillRect(0, 0, view.width, view.height);
 		}
 		if (left) {

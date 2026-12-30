@@ -24,7 +24,13 @@ const REACH: Record<Figure, [left: number, top: number, right: number, bottom: n
 	rabbit: [165, 168, 173, 135],
 	kancil: [180, 140, 185, 135],
 	anansi: [184, 154, 227, 132],
-	tanuki: [126, 188, 168, 138]
+	tanuki: [126, 188, 168, 138],
+	toad: [150, 170, 156, 132],
+	tortoise: [183, 164, 179, 136],
+	donkey: [185, 171, 175, 136],
+	hedgehog: [173, 145, 169, 140],
+	crane: [187, 156, 185, 136],
+	firebird: [169, 151, 232, 135]
 };
 /** Below its feet there's only its rod, which looks the same all the way down. Every rod is between these. */
 const ROD = [-16, 62];

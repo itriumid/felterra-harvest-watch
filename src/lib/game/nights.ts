@@ -6,7 +6,18 @@ import type { Charm } from './rules.ts';
 
 export type Kind = WordKind | 'rhino';
 /** Who the last guest is. It changes how they look and nothing else: to the rules they're all the rhino. */
-export type Finale = 'rhino' | 'rabbit' | 'kancil' | 'anansi' | 'tanuki';
+export type Finale =
+	| 'rhino'
+	| 'rabbit'
+	| 'kancil'
+	| 'anansi'
+	| 'tanuki'
+	| 'toad'
+	| 'tortoise'
+	| 'donkey'
+	| 'hedgehog'
+	| 'crane'
+	| 'firebird';
 export interface Tale {
 	title: string;
 	opening: string;
@@ -40,11 +51,26 @@ export const TALES: Tale[] = [
 		guest: 'rabbit'
 	},
 	{
+		title: 'The Toad Who Scolded the Sky',
+		opening: 'It had not rained for so long that a toad went up to the sky to complain in person.',
+		sentence: 'the sky still listens and it rains whenever any toad so much as coughs',
+		closing: 'So when you hear one at night, bring in the washing.',
+		guest: 'toad'
+	},
+	{
 		title: 'The Drum That Ate Thunder',
 		opening: 'There was a drum so hungry that it swallowed a storm, and then nobody could sleep.',
 		sentence: 'then the smallest frog knocked twice and politely asked for the rain back',
 		closing: 'It rained until morning, and the drum has been empty and cheerful ever since.',
 		guest: 'rhino'
+	},
+	{
+		title: 'All of You',
+		opening:
+			'Every bird lent Tortoise a feather for the feast in the sky, and he told them his new name was All of You.',
+		sentence: 'so when they said the food was for all of you he ate it',
+		closing: 'The birds took their feathers home, and he took the short way down.',
+		guest: 'tortoise'
 	},
 	{
 		title: "The Scarecrow's Day Off",
@@ -54,11 +80,11 @@ export const TALES: Tale[] = [
 		guest: 'rhino'
 	},
 	{
-		title: 'Counting Crocodiles',
+		title: 'A Gong Full of Hornets',
 		opening:
-			'The river was wide, the fruit was on the other side, and the crocodiles had never been counted.',
-		sentence: 'the last crocodile was counted twice because he smiled so nicely the first time',
-		closing: 'There were thirty-one, and each of them got a piece of the fruit.',
+			"Tiger was about to have Kancil for supper, but Kancil was busy guarding the king's best gong.",
+		sentence: 'tiger hit it once and has been very fond of drums ever since',
+		closing: 'The hornets were not told about any king.',
 		guest: 'kancil'
 	},
 	{
@@ -70,12 +96,58 @@ export const TALES: Tale[] = [
 		guest: 'anansi'
 	},
 	{
+		title: 'The Race in the Furrows',
+		opening:
+			"The hare laughed at the hedgehog's short legs, so the hedgehog named a morning and a field.",
+		sentence: 'the hare ran all day and the hedgehog was always there before him',
+		closing: 'There were two of them, and they walked home together.',
+		guest: 'hedgehog'
+	},
+	{
+		title: 'Counting Crocodiles',
+		opening:
+			'The river was wide, the fruit was on the other side, and the crocodiles had never been counted.',
+		sentence: 'the last crocodile was counted twice because he smiled so nicely the first time',
+		closing: 'There were thirty-one, and each of them got a piece of the fruit.',
+		guest: 'kancil'
+	},
+	{
+		title: 'The Loom Behind the Door',
+		opening: 'A stranger came in from the snow, sat down at the loom, and asked that nobody look.',
+		sentence: 'he opened the door and saw the crane weaving with her own feathers',
+		closing: 'She flew off that evening, and the cloth is still warm.',
+		guest: 'crane'
+	},
+	{
 		title: 'The Kettle That Danced',
 		opening:
 			'A tanuki turned into a tea kettle to repay a kindness, and then somebody lit the fire.',
 		sentence: 'he jumped off the fire and danced so well that the tea made itself',
 		closing: 'He keeps his tail out now, so that nobody pours him by mistake.',
 		guest: 'tanuki'
+	},
+	{
+		title: 'One Warm Feather',
+		opening:
+			'Somebody was taking the golden apples, and all they left behind was a feather that lit the whole room.',
+		sentence: 'she only wanted an apple and left her light so you could find yours',
+		closing: 'They leave the window open now, and a bowl on the sill.',
+		guest: 'firebird'
+	},
+	{
+		title: 'The Night That Came Too Early',
+		opening: 'One day the night arrived before supper, and was too embarrassed to go home again.',
+		sentence: 'the rhino made room on the mat and asked if it had eaten',
+		closing: 'It has come a little early every winter since, for the soup.',
+		guest: 'rhino'
+	},
+	{
+		title: 'The Pot That Had a Baby',
+		opening:
+			"Nasreddin brought back his neighbor's pot with a little one inside, and congratulated him.",
+		sentence: 'if you believe pots can have babies then you believe that they can die',
+		closing: 'The donkey carried it home both times, and nobody asked the donkey.',
+		guest: 'donkey'
 	}
 ];
 

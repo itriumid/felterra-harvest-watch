@@ -21,6 +21,7 @@
 			? `Go on with the ${left.endless ? 'endless run' : 'run'} you left, at scene ${left.scene + 1} with ${left.score.toLocaleString('en-US')} points.`
 			: '',
 		play: "Tell tonight's tale until dawn: six scenes, a last guest, and then the swarm.",
+		friend: 'Send a friend a link, and tell the same tale side by side. The crowd takes sides.',
 		endless: `Scene after scene until the granary is empty. The swarm comes every ${SWARM_EVERY}, and the last guest every ${BOSS_EVERY}.`,
 		learn: 'Four words that show how a chain works. It takes a minute.',
 		board: 'The best tellers, tonight and of all time.',
@@ -28,8 +29,8 @@
 		records: 'Your own last runs, kept in this browser only.'
 	});
 	const pointed = pointing(session.point);
-	/** The run that was left waits beside the new one, at the little stage. */
-	const spotOf = (word: string) => (word === 'continue' ? 'play' : word) as Spot;
+	/** The run that was left waits beside the new one, at the little stage, and so does a match. */
+	const spotOf = (word: string) => (['continue', 'friend'].includes(word) ? 'play' : word) as Spot;
 
 	let width = $state(0);
 	/** Half of the widest tooltip and a little air, in pixels: how near the edge one may be centered. */
@@ -320,6 +321,15 @@
 			min-height: 3rem;
 			padding-inline: 1.1rem;
 			font-size: 1.375rem;
+		}
+		/* With a run to go on with there are three of them. */
+		.main:has(:global(.about + .about + .about)) {
+			gap: 0.2rem;
+		}
+		.main:has(:global(.about + .about + .about)) .place {
+			min-height: 2.75rem;
+			padding-inline: 0.6rem;
+			font-size: 1.125rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

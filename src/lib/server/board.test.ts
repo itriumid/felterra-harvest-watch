@@ -28,7 +28,9 @@ let runs = 0;
 function tell(player: string, night: number, score: number, more: Record<string, unknown> = {}) {
 	const { state = 'shown', pace = 'keyboard', hidden = 0, endless = 0, rules = RULES } = more;
 	database
-		.prepare('INSERT OR IGNORE INTO players VALUES (?, ?, ?, 0, ?)')
+		.prepare(
+			'INSERT OR IGNORE INTO players (id, name, likeness, joined_at, hidden) VALUES (?, ?, ?, 0, ?)'
+		)
 		.run(player, player, player, hidden as number);
 	database
 		.prepare(

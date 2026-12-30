@@ -100,6 +100,9 @@
 			<p>
 				You're {board.player}.
 				<button type="button" class="link" onclick={() => session.join()}>Change name</button>
+				<button type="button" class="link" onclick={() => session.join('words')}>
+					Recovery words
+				</button>
 				<button type="button" class="link" onclick={() => board.leave()}>Sign out</button>
 			</p>
 		{/if}
