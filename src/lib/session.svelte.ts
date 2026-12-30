@@ -412,6 +412,7 @@ class Session {
 	/** Remembers the run being played, in case the page closes. One without a letter isn't worth it. */
 	keep() {
 		const run = this.#run;
+		if (run && this.live && !friend.verdict) return friend.keep(run);
 		if (!run?.log.length || this.#flags.has('auto') || this.#shared || this.#moved()) return;
 		if (!['play', 'paused', 'charm'].includes(this.screen)) return;
 		const { tick, log, pace, endless, scene, score } = run;

@@ -4,7 +4,7 @@
 import { resolve } from '$app/paths';
 import { NOBODY } from './game/stage.ts';
 import { WORDS } from './game/words.ts';
-import { RULES, TICKS, type Pace, type Run } from './game/rules.ts';
+import { RULES, TICKS, type Entry, type Pace, type Run } from './game/rules.ts';
 import {
 	isInvitation,
 	QUIET,
@@ -16,6 +16,13 @@ import {
 } from './match.ts';
 
 type Seat = Extract<Heard, { hear: 'seat' }>;
+/** What this tab remembers of its match, and what was played of it when the page closed. */
+interface Remembered {
+	words: string;
+	key: string;
+	opens: boolean;
+	played?: { round: number; log: Entry[]; tick: number };
+}
 /** What the session does with the news. */
 export interface Listens {
 	seated: (seat: Seat) => void;
@@ -67,6 +74,9 @@ class Friend {
 	/** How many letters have gone out, and when the last of them did. */
 	#told = 0;
 	#toldAt = 0;
+	#round = 0;
+	/** Played before a reload. The server may not have heard all of it. */
+	#played: Remembered['played'];
 
 	/** Makes three words nobody will guess. */
 	static invitation() {
@@ -92,19 +102,35 @@ class Friend {
 		this.#key = known?.words === this.words ? known.key : crypto.randomUUID();
 		this.#listens = listens;
 		this.#pace = pace;
-		try {
-			// Only this tab's. A friend may well try it from the same browser.
-			const seat = { words: this.words, key: this.#key, opens: this.#opens };
-			sessionStorage.setItem(KEY, JSON.stringify(seat));
-		} catch {
-			// Then a reload can't go on with it.
-		}
+		this.#played = known?.words === this.words ? known.played : undefined;
+		this.#remember(this.#played);
 		this.#beats = window.setInterval(() => this.#beat(), BEAT);
 		this.#connect();
 	}
 	/** Is this tab already part of that match? Then a reload goes straight on with it. */
 	knows = (words: string) => this.#remembered()?.words === words;
-	#remembered(): { words: string; key: string; opens: boolean } | null {
+	#remember(played: Remembered['played']) {
+		try {
+			// Only this tab's. A friend may well try it from the same browser.
+			const seat: Remembered = { words: this.words, key: this.#key, opens: this.#opens, played };
+			sessionStorage.setItem(KEY, JSON.stringify(seat));
+		} catch {
+			// Then a reload can't go on with it.
+		}
+	}
+	/** The page may be closing, and the server may not have heard everything yet. */
+	keep({ log, tick }: Run) {
+		this.#remember({ round: this.#round, log, tick });
+	}
+	/** Goes on from what was played before a reload, if that's more than the server knows. */
+	#restored(seat: Seat): Seat {
+		const played = this.#played;
+		this.#played = undefined;
+		if (played?.round !== seat.round || played.log.length <= seat.log.length) return seat;
+		const same = JSON.stringify(played.log.slice(0, seat.log.length)) === JSON.stringify(seat.log);
+		return same ? { ...seat, log: played.log, tick: played.tick } : seat;
+	}
+	#remembered(): Remembered | null {
 		try {
 			return JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
 		} catch {
@@ -183,7 +209,8 @@ class Friend {
 			this.again = false;
 			this.sent = 0;
 			this.#told = heard.log.length;
-			this.#listens?.seated(heard);
+			this.#round = heard.round;
+			this.#listens?.seated(this.#restored(heard));
 		} else if (heard.hear === 'begins') {
 			this.begins = heard.begins;
 			this.#listens?.begins();

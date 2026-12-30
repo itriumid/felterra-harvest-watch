@@ -70,8 +70,11 @@ test('a slow line that breaks comes back, and so does a page that was reloaded',
 		const server = line.connectToServer();
 		line.onMessage((said) => void setTimeout(() => server.send(said), 150));
 		server.onMessage((said) => void setTimeout(() => line.send(said), 150));
+		// Whatever was said before it closes still arrives.
+		line.onClose(() => void setTimeout(() => server.close(), 200));
 	});
-	await accept(friend, await invite(page));
+	const link = await invite(page);
+	await accept(friend, link);
 	await Promise.all([tellsOn(page), tellsOn(friend)]);
 
 	cut = true;
@@ -84,11 +87,26 @@ test('a slow line that breaks comes back, and so does a page that was reloaded',
 	await expect(page.getByText('Your friend is reconnecting.')).toHaveCount(0);
 
 	const before = await scoreOf(friend);
-	await friend.waitForTimeout(1500); // what was typed until now has been sent
-	await friend.reload();
-	await expect.poll(() => scoreOf(friend), { timeout: 10_000 }).toBeGreaterThanOrEqual(before);
+	cut = true;
+	await lines.at(-1)!.close();
+	await tellsOn(friend, before + 100);
+	// A reload while nobody hears them keeps what was typed, and typing goes on.
+	const unheard = await scoreOf(friend);
+	await friend.goto(link.replace('?', '?types=60&'));
+	cut = false;
+	await tellsOn(friend, unheard);
 	await expect(page.getByText('Your friend is reconnecting.')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: /crowd/ })).toHaveCount(0);
+	// The server counted all of it.
+	const last = await scoreOf(friend);
+	await friend.waitForTimeout(1500);
+	await expect(async () => {
+		await friend.keyboard.press('Escape'); // does nothing while an upgrade is chosen
+		await friend.getByRole('button', { name: 'Leave the match' }).click({ timeout: 1000 });
+	}).toPass({ timeout: 15_000 });
+	await expect(page.getByRole('heading', { name: 'The crowd stayed with you' })).toBeVisible();
+	const theirs = (await page.locator('.scores .number').last().textContent())!.replace(/\D/g, '');
+	expect(Number(theirs)).toBeGreaterThanOrEqual(last);
 });
 
 test('a link that leads nowhere says why', async ({ page, browser }) => {
