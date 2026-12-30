@@ -77,6 +77,8 @@ class Board {
 	/** What went wrong on the board or while signing in, in words for the player. */
 	problem = $state('');
 	busy = $state(false);
+	/** New recovery words are being made. Whoever left now would never see them, and the ones before are gone. */
+	making = $state(false);
 	/** The recovery words that were just made. They're only here until the leaf is put away. */
 	words = $state('');
 	standing = $state.raw<Standing>({ is: 'checking' });
@@ -284,7 +286,9 @@ class Board {
 				address,
 				{ ...whose, token: await this.#proven() }
 			);
-			return ask<Signed>(`${address}/finish`, await startRegistration({ optionsJSON }));
+			const passkey = await startRegistration({ optionsJSON });
+			this.making = true;
+			return ask<Signed>(`${address}/finish`, passkey);
 		});
 		// Ready for the next try, unless the player has left.
 		if (!joined && !this.#until?.aborted) this.#prove();
@@ -303,7 +307,9 @@ class Board {
 			'/api/enter',
 			{}
 		);
-		return ask<Signed>(address, await startAuthentication({ optionsJSON }));
+		const shown = await startAuthentication({ optionsJSON });
+		this.making = address === '/api/words';
+		return ask<Signed>(address, shown);
 	}
 
 	/** Changes the name of whoever is signed in. True when it worked. */
@@ -326,7 +332,7 @@ class Board {
 					: tell(problem);
 			return false;
 		} finally {
-			this.busy = false;
+			this.busy = this.making = false;
 		}
 	}
 

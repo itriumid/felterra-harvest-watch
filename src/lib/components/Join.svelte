@@ -51,7 +51,14 @@
 </script>
 
 {#snippet notNow()}
-	<button type="button" class="plaque quiet" onclick={() => session.joined()}>Not now</button>
+	<button
+		type="button"
+		class="plaque quiet"
+		disabled={board.making}
+		onclick={() => session.joined()}
+	>
+		Not now
+	</button>
 {/snippet}
 {#snippet problem()}
 	<p id="problem" role="alert">{board.problem}</p>

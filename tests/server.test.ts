@@ -492,6 +492,13 @@ test('six words bring back a player whose passkey is lost, once', async ({
 
 	// New words, for whoever still has their passkey. The ones before stop working, used or not.
 	await page.getByRole('button', { name: 'Recovery words' }).click();
+	let answer = () => {};
+	const held = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/words', async (route) => {
+		await held;
+		await route.continue();
+	});
+	const making = page.waitForRequest('**/api/words');
 	await page.getByRole('button', { name: 'Get a new leaf' }).click();
 	await expect(leaf).toBeVisible();
 	const third = await wordsOn(page);
