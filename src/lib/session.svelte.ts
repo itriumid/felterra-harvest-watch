@@ -598,12 +598,19 @@ class Session {
 		this.taken = charm;
 		this.#stage?.take(charm);
 		sound.gain();
+		// A match doesn't wait for the light, and might choose for them meanwhile.
+		const { live } = this;
+		if (live) choose(run, charm);
 		setTimeout(
 			() => {
 				this.taken = null;
 				if (this.#run !== run) return;
+				if (live) {
+					if (this.screen === 'charm') this.#show('play');
+					return;
+				}
 				const before = this.#snapshot(run);
-				choose(run, charm); // unless a match has just chosen for them
+				choose(run, charm);
 				this.#spare = 0;
 				this.#show('play');
 				this.#react(run, before);
