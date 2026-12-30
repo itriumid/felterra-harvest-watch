@@ -816,6 +816,9 @@ for (const [name, query] of [
 	['board', ''],
 	['join', ''],
 	['rename', ''],
+	['new words', ''],
+	['lost passkey', ''],
+	['leaf', ''],
 	['cards', '?seed=1&auto=60&from=99999&charm'],
 	['paused', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
 	['upgrades', '?seed=1&auto=60&from=99999&charm&kit=gong,echo,knot'],
@@ -834,11 +837,11 @@ for (const [name, query] of [
 				place: index + 1
 			}));
 			return route.fulfill({
-				json: { night: 1, player: name === 'rename' ? 'Tompel' : null, rows }
+				json: { night: 1, player: ['rename', 'new words'].includes(name) ? 'Tompel' : null, rows }
 			});
 		});
 		await open(page, query);
-		if (['board', 'join', 'rename'].includes(name)) {
+		if (['board', 'join', 'rename', 'new words', 'lost passkey', 'leaf'].includes(name)) {
 			await page.getByRole('button', { name: 'board' }).click();
 			await expect(page.getByRole('cell', { name: 'Tompel' })).toBeVisible();
 		}
@@ -848,7 +851,39 @@ for (const [name, query] of [
 			if (name === 'paused') await page.keyboard.press('Escape');
 			else await page.locator('.kit button').first().hover();
 		}
-		if (name === 'join') await page.getByRole('button', { name: 'Sign in' }).click();
+		if (['join', 'lost passkey', 'leaf'].includes(name))
+			await page.getByRole('button', { name: 'Sign in' }).click();
+		if (name === 'lost passkey')
+			await page.getByRole('button', { name: 'I lost my passkey' }).click();
+		if (name === 'new words') await page.getByRole('button', { name: 'Recovery words' }).click();
+		if (name === 'leaf') {
+			// Any answer with words in it brings the leaf, so no passkey is needed to look at one.
+			await page.route('**/api/enter', (route) =>
+				route.fulfill({ json: { challenge: 'AAAA', rpId: 'localhost' } })
+			);
+			await page.route('**/api/enter/finish', (route) =>
+				route.fulfill({
+					json: { name: 'Tompel', words: 'lantern copper mango drift seven harbor' }
+				})
+			);
+			await page.evaluate(() => {
+				const answer = new ArrayBuffer(4);
+				const response = {
+					authenticatorData: answer,
+					clientDataJSON: answer,
+					signature: answer,
+					userHandle: answer
+				};
+				// Safari may make `navigator.credentials` anew, and what was put on it would be gone.
+				CredentialsContainer.prototype.get = async () =>
+					({
+						...{ id: 'AAAA', rawId: answer, type: 'public-key', response },
+						getClientExtensionResults: () => ({})
+					}) as unknown as Credential;
+			});
+			await page.getByRole('button', { name: 'I have a passkey' }).click();
+			await expect(page.getByRole('heading', { name: 'A leaf to keep' })).toBeVisible();
+		}
 		if (name === 'rename') await page.getByRole('button', { name: 'Change name' }).click();
 		await page.waitForTimeout(300);
 		const { violations } = await new AxeBuilder({ page })

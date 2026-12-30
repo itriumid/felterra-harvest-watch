@@ -106,7 +106,8 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **Passkeys belong to `itrium.id`.** `src/lib/server/passkeys.ts` and its tables keep to themselves,
   to become a service of their own when a second game needs them. `site.ts` lists the only addresses
   that may ask for one.
-- **We keep a random number, a name and public keys for each player,** and nothing else about them.
+- **We keep a random number, a name, public keys and a hash of six recovery words for each player,** and nothing
+  else about them. The words are shown once, and using them ends every sign-in from before (`since`).
 - **Players only read words we wrote.** Throw `Told` (`src/lib/told.ts`) for a problem they should hear about, and show any
   other through `tell`, which keeps the real one in the console.
 - **A page can be older than the server.** Tabs stay open across an update, so keep answering what the

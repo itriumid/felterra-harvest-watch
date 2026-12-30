@@ -546,22 +546,32 @@ class Session {
 		else this.menu();
 	}
 
-	/** Asks for a name and a passkey, or for another name when signed in. */
-	join() {
+	/** Asks for a name and a passkey. Whoever is signed in is here for another name, or for new words. */
+	join(aim: 'name' | 'words' = 'name') {
 		board.problem = '';
+		this.aim = aim;
+		this.#claimed = false;
 		if (this.screen === 'ending') this.origin = 'ending';
 		this.#fromBoard = this.screen === 'board';
 		this.#show('join');
 	}
 
+	/** What they came to the name for. */
+	aim: 'name' | 'words' = 'name';
+	#claimed = false;
+	/** Someone who has just signed in wants the run they came with on the board, before anything else. */
+	claim() {
+		const unsaved = ['checked', 'failed'].includes(board.standing.is);
+		if (this.origin !== 'ending' || !board.player || !unsaved) return;
+		this.#claimed = true;
+		void board.save();
+	}
+
 	/** Leaves the name and passkey, whether it worked or not. */
 	joined() {
-		// Someone who has just signed in wants the run they came with on the board.
-		const unsaved = ['checked', 'failed'].includes(board.standing.is);
-		if (this.origin === 'ending' && board.player && unsaved) {
-			this.#show('ending');
-			void board.save();
-		} else if (this.#fromBoard) this.showBoard();
+		this.claim();
+		if (this.#claimed) this.#show('ending');
+		else if (this.#fromBoard) this.showBoard();
 		else this.#show('ending');
 	}
 

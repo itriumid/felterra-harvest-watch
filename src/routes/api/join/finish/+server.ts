@@ -7,10 +7,10 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = async (event) => {
 	await notTooOften('join', event.getClientAddress());
 	const answer = await readJson(event.request, 16 * 1024);
-	const { player, name } = await finishNew(
+	const { player, name, words } = await finishNew(
 		answer as unknown as Parameters<typeof finishNew>[0],
 		event.url
 	);
 	await signIn(event, player, name);
-	return json({ name }, { status: 201 });
+	return json({ name, words }, { status: 201 });
 };

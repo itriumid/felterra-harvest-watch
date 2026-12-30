@@ -52,14 +52,14 @@ No game engine and no WebSockets: nothing in a daily field happens live between 
 ## Sign-in
 
 - Playing needs nothing. Saving a score needs a name and a passkey on `itrium.id`, so a later Itrium game can use the same one.
-- The server keeps a random player number, the name and public keys. No email address. A recovery code, for whoever loses their passkey, is still to come.
+- The server keeps a random player number, the name and public keys. No email address. Whoever loses their passkey comes back with six recovery words, shown once on a palm leaf. We keep only a hash of them. Using them replaces every old passkey, ends every sign-in from before, and brings new words.
 - Every page that asks for the passkey is checked against a list of our own addresses.
 - It starts as a separate module with its own tables inside this game. It becomes its own service when a second game needs it, and not before.
 - SimpleWebAuthn doesn't list Cloudflare Workers as supported, but version 14.2 makes and checks passkeys in Cloudflare's local runtime, and refuses a spoiled signature.
 
 ## Data
 
-- `players`: number, name, when they joined, whether they're hidden
+- `players`: number, name, when they joined, whether they're hidden, a hash of their recovery words, and since when a sign-in counts
 - `passkeys`: public key, its player, when it was last used
 - `results`: night, the run's number, keyboard or touch, until dawn or endless, the rules' version, language, player, score, longest chain, listeners, state (held, shown or hidden)
 - `recordings`: the letters behind a result. Kept for each board's top hundred; the rest are deleted after 30 days.
@@ -75,7 +75,7 @@ It should fit Cloudflare's free plan to begin with: 100,000 requests and 100,000
 1. **Move in.** Done: SvelteKit and TypeScript, the same game. Still to do: try it on a real iPhone and Android phone.
 2. **Online without a board.** Done: the server hands out runs and checks them.
 3. **The board.** Built: passkeys, names, Turnstile, and eight boards: tonight's and all time, until dawn and endless, for keyboard and for touch. When the rules change what words pay, the boards start over.
-4. **Looking after it.** A page for held results, reports and removing players, instead of commands. Recovery codes, a weekly board, and deleting old recordings.
+4. **Looking after it.** A page for held results, reports and removing players, instead of commands. A weekly board, and deleting old recordings.
 5. **Indonesian.** Its own words, balance and board.
 
 **Stop point:** a month after the board opens, if a few dozen people aren't playing daily, stop before building live matches.

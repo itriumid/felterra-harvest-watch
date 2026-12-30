@@ -38,7 +38,8 @@ SvelteKit with TypeScript, prerendered. The game itself, in `src/lib/game/`, kno
 The server, which hands out runs and checks them:
 
 - `src/routes/api/`: what the browser asks
-- `src/lib/server/`: tickets, playing a recording again, names, passkeys, the bot check and the board
+- `src/lib/server/`: tickets, playing a recording again, names, passkeys, recovery words, the bot check and the board
+- `src/lib/server/referee.ts`, `match.ts`: who wins a live match, and the Durable Object it lives in; `tools/adapter.ts` puts that in the built Worker
 - `migrations/`: the database
 
 Around it:
