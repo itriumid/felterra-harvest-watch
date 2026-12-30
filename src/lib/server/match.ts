@@ -89,17 +89,12 @@ export class Match extends DurableObject {
 		if (!isPace(pace)) return socket.close(1008, 'That could not be read.');
 		if (!this.#referee && !opens) return this.#refuse(socket, 'gone');
 		this.#referee ??= new Referee(this.#tell, now);
-		// The seat is told everything on the way in, so its socket has to be known by then.
-		const { seats } = this.#referee.kept;
-		const known = seats.findIndex((seat) => seat.key === key);
-		if (known >= 0) for (const old of this.#sockets(known as 0 | 1)) this.#forget(old);
-		for (const guess of [0, 1] as const) {
-			if (known >= 0 ? guess !== known : this.#sockets(guess).length) continue;
-			socket.serializeAttachment({ seat: guess, name } satisfies Attached);
-			break;
-		}
-		const seat = this.#referee.hello(said, name, now);
+		const seat = this.#referee.seatOf(said);
 		if (typeof seat === 'string') return this.#refuse(socket, seat);
+		// The seat is told everything on the way in, so its socket has to be known by then.
+		for (const old of this.#sockets(seat)) this.#forget(old);
+		socket.serializeAttachment({ seat, name } satisfies Attached);
+		this.#referee.hello(said, name, now);
 		await this.#keep(now);
 	}
 	/** A page that was opened again leaves its old socket behind. */

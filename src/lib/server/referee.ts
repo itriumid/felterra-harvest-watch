@@ -116,24 +116,31 @@ export class Referee {
 		if (!run) Object.assign(this.kept.seats[seat], { log: [], tick: 0 });
 	}
 
-	/** Someone came in. Answers which seat is theirs, or why there's none. */
-	hello(said: Extract<Said, { say: 'hello' }>, name: string | null, now: number): Seated | Closed {
+	/** Which seat is theirs, or why there's none. */
+	seatOf(said: Extract<Said, { say: 'hello' }>): Seated | Closed {
 		const { seats } = this.kept;
 		if (said.rules !== RULES || this.kept.rules !== RULES) return 'rules';
 		let seat = seats.findIndex(({ key }) => key === said.key);
-		if (seat < 0) {
-			// Before the first guest, whoever has gone makes room.
-			if (seats.length === 2 && this.kept.begins === null)
-				seat = seats.findIndex(({ here }) => !here);
-			if (seat < 0 && seats.length === 2) return 'full';
-			if (seat < 0) seat = seats.length;
-			const { key, pace } = said;
-			const other = seats[1 - seat];
-			if (other && other.pace !== pace) return other.pace;
+		if (seat >= 0) return seat as Seated;
+		// Before the first guest, whoever has gone makes room.
+		if (seats.length === 2 && this.kept.begins === null)
+			seat = seats.findIndex(({ here }) => !here);
+		if (seat < 0 && seats.length === 2) return 'full';
+		if (seat < 0) seat = seats.length;
+		const other = seats[1 - seat];
+		return other && other.pace !== said.pace ? other.pace : (seat as Seated);
+	}
+
+	/** Someone came in, and is told everything. */
+	hello(said: Extract<Said, { say: 'hello' }>, name: string | null, now: number): Seated | Closed {
+		const { seats } = this.kept;
+		const seat = this.seatOf(said);
+		if (typeof seat === 'string') return seat;
+		if (seats[seat]?.key !== said.key) {
 			seats[seat] = {
-				key,
+				key: said.key,
 				name,
-				pace,
+				pace: said.pace,
 				here: true,
 				heard: now,
 				delay: null,
@@ -142,14 +149,14 @@ export class Referee {
 				log: [],
 				tick: 0
 			};
-			this.#again(seat as Seated);
+			this.#again(seat);
 		}
 		const mine = seats[seat];
 		Object.assign(mine, { here: !mine.left, heard: now });
 		if (this.kept.begins === null) mine.name = name; // they may have signed in since
-		this.#seated(seat as Seated);
+		this.#seated(seat);
 		this.#show();
-		return seat as Seated;
+		return seat;
 	}
 
 	#seated(seat: Seated) {

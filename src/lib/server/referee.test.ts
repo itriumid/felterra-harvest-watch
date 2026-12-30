@@ -94,6 +94,17 @@ test('a match begins for both at one moment, once both are here and measured', (
 	assert.equal(referee.hello({ ...hello('first'), rules: RULES - 1 }, null, START), 'rules');
 });
 
+test('a friend who comes while the other is away takes the seat beside theirs', () => {
+	const waiting = new Referee(() => {}, START);
+	waiting.hello(hello('first'), null, START);
+	waiting.away(0, START);
+	assert.equal(waiting.seatOf(hello('second')), 1);
+	assert.equal(waiting.hello(hello('second'), null, START), 1);
+	assert.equal(waiting.seatOf(hello('first')), 0);
+	waiting.away(1, START);
+	assert.equal(waiting.seatOf(hello('third')), 0, 'nobody is in it, and it has not begun');
+});
+
 test('the referee comes to the same scores as both browsers, and names the winner', () => {
 	const match = table([75, 45]);
 	match.play(600);
