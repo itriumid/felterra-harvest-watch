@@ -232,7 +232,8 @@ export const CHAPTERS: Chapter[] = [
 				'People see a rabbit in the moon in China, Japan, Korea, India and Mexico. In Japan and Korea it pounds rice cakes, so ours brings the mallet.'
 			]),
 			last('kancil', 'Kancil the mouse-deer', [
-				'The small, clever one of Indonesian and Malaysian tales, best known for crossing a river on the backs of crocodiles who had lined up to be counted. The rolled palm leaf is the order to count them.'
+				'The small, clever one of Indonesian and Malaysian tales, best known for crossing a river on the backs of crocodiles who had lined up to be counted. The rolled palm leaf is the order to count them.',
+				'Tiger falls for another of their tricks: a gong that is really a nest of hornets.'
 			]),
 			last('anansi', 'Anansi the spider', [
 				'From the Akan people of Ghana, whose word for folk tales means spider stories. Enslaved people carried them across the sea, and they are still told in the Caribbean and America.',
@@ -240,6 +241,24 @@ export const CHAPTERS: Chapter[] = [
 			]),
 			last('tanuki', 'Tanuki', [
 				'A real animal, the Japanese raccoon dog, and a shape-changer in stories. In Bunbuku Chagama, a tanuki becomes a tea kettle to thank whoever saved them. Our tale begins there.'
+			]),
+			last('toad', 'Toad', [
+				'From Vietnam, where a toad leads the animals up to the sky to ask why it no longer rains, and is told that grinding their teeth will be enough next time. The leaf is in case it works.'
+			]),
+			last('tortoise', 'Tortoise', [
+				'The trickster of many West African tales. In this one, told by the Igbo people of Nigeria, Tortoise flies to a feast on borrowed feathers under the name All of You. The way down is how the shell got its cracks.'
+			]),
+			last('donkey', "Nasreddin's donkey", [
+				'Nasreddin is the wise fool of tales told from Turkey to Central Asia, and the donkey is there for many of them. In this one a neighbor is glad to hear that a pot had a baby, and less glad to hear that it died.'
+			]),
+			last('hedgehog', 'Hedgehog', [
+				'From a tale of northern Germany that the Brothers Grimm wrote down in the dialect it was told in. The hedgehog and his wife look just alike, so one waits at each end of the field. In ours the hare only gets tired.'
+			]),
+			last('crane', 'Crane', [
+				'From Japan, where a crane who was saved comes back as a person and weaves cloth to say thank you. Nobody may look while she works, and of course somebody does.'
+			]),
+			last('firebird', 'Firebird', [
+				'From Russian tales, where someone comes for the golden apples every night and one feather is enough to light a whole room. In ours nobody goes after her with a cage.'
 			])
 		]
 	},

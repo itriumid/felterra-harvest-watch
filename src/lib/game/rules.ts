@@ -73,7 +73,7 @@ export interface Run {
  * Goes up by one whenever the same letters could score differently: a change here, in the words, or in
  * how a night is made. The server refuses runs played by other rules. A test notices a missed one.
  */
-export const RULES = 5;
+export const RULES = 6;
 /** The first rules whose scores compare with today's. The boards leave out runs from before. */
 export const COMPARES_SINCE = 5;
 export const TICKS = 60;
