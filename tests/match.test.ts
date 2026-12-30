@@ -1,5 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { devices, expect, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
+import {
+	devices,
+	expect,
+	type Browser,
+	type BrowserContext,
+	type Page,
+	type WebSocketRoute
+} from '@playwright/test';
 import { test } from './page.ts';
 
 // Two browsers and the real server, on the server's own clock, so these take as long as they take.
@@ -18,8 +25,13 @@ async function invite(page: Page, types = 70) {
 }
 /** Someone else, in a browser of their own. */
 async function other(browser: Browser, like = {}) {
-	return (await browser.newContext(like)).newPage();
+	const theirs = await browser.newContext(like);
+	others.push(theirs);
+	return theirs.newPage();
 }
+const others: BrowserContext[] = [];
+// Or they'd play on behind every test that comes after, and slow it down.
+test.afterEach(() => Promise.all(others.splice(0).map((one) => one.close())));
 async function accept(friend: Page, link: string, types = 60) {
 	await friend.goto(`${link}&types=${types}`);
 	await expect(friend.getByRole('heading', { name: 'A friend is waiting' })).toBeVisible();
