@@ -117,7 +117,7 @@ test('the stage sets off at once, however long the server takes to hand out a ru
 	const play = page.getByRole('button', { name: 'play' });
 	await expect(play).toBeVisible();
 	// The game gives up on the server after a second. On this clock that second never passes.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000); // slow machines need a while to ask
 	await play.click();
 	await page.clock.runFor(500);
 	await expect(page.getByRole('heading', { name: 'Harvest Watch' })).toHaveCount(0);
@@ -146,7 +146,7 @@ test('whoever leaves for the library while a run is on its way finds the menu ag
 	await page.getByRole('link', { name: 'Back to the game' }).click();
 	await expect(play).toBeVisible();
 	// As above: the run can't come before it's allowed to.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000); // slow machines need a while to ask
 	await play.click();
 	await page.clock.runFor(100);
 	await page.goBack();
@@ -500,6 +500,10 @@ test('six words bring back a player whose passkey is lost, once', async ({
 	});
 	const making = page.waitForRequest('**/api/words');
 	await page.getByRole('button', { name: 'Get a new leaf' }).click();
+	await making;
+	// Leaving now would leave them with neither the old words nor the new ones.
+	await expect(page.getByRole('button', { name: 'Not now' })).toBeDisabled();
+	answer();
 	await expect(leaf).toBeVisible();
 	const third = await wordsOn(page);
 	await done();

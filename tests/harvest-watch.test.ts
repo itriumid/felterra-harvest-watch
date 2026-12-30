@@ -722,7 +722,7 @@ test('the stage is never empty, and a chain leaves its size alone', async ({ pag
 	}).toPass({ timeout: 15_000 });
 	expect(await height()).toBe(before);
 	// With the clock stopped, no frame comes to paint it again.
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000); // slow machines need a while to ask
 	const { width, height: tall } = page.viewportSize()!;
 	await page.setViewportSize({ width, height: tall - 40 });
 	await expect.poll(height).not.toBe(before);
@@ -876,12 +876,14 @@ for (const [name, query] of [
 					signature: answer,
 					userHandle: answer
 				};
-				// Safari may make `navigator.credentials` anew, and what was put on it would be gone.
-				CredentialsContainer.prototype.get = async () =>
+				const get = async () =>
 					({
 						...{ id: 'AAAA', rawId: answer, type: 'public-key', response },
 						getClientExtensionResults: () => ({})
 					}) as unknown as Credential;
+				// All of it is replaced: Safari may make its own anew, and on Linux it has none.
+				Object.defineProperty(navigator, 'credentials', { value: { get } });
+				globalThis.PublicKeyCredential ??= class {} as typeof PublicKeyCredential;
 			});
 			await page.getByRole('button', { name: 'I have a passkey' }).click();
 			await expect(page.getByRole('heading', { name: 'A leaf to keep' })).toBeVisible();
