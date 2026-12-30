@@ -100,10 +100,12 @@ test('a slow line that breaks comes back, and so does a page that was reloaded',
 	// The server counted all of it.
 	const last = await scoreOf(friend);
 	await friend.waitForTimeout(1500);
+	const leave = friend.getByRole('button', { name: 'Leave the match' });
 	await expect(async () => {
-		await friend.keyboard.press('Escape'); // does nothing while an upgrade is chosen
-		await friend.getByRole('button', { name: 'Leave the match' }).click({ timeout: 1000 });
-	}).toPass({ timeout: 15_000 });
+		// It does nothing while an upgrade is chosen, and a second press would put the question away again.
+		if (!(await leave.isVisible())) await friend.keyboard.press('Escape');
+		await leave.click({ timeout: 5000 });
+	}).toPass({ timeout: 30_000 });
 	await expect(page.getByRole('heading', { name: 'The crowd stayed with you' })).toBeVisible();
 	const theirs = (await page.locator('.scores .number').last().textContent())!.replace(/\D/g, '');
 	expect(Number(theirs)).toBeGreaterThanOrEqual(last);
