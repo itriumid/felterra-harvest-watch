@@ -3,6 +3,7 @@
 	import { onNavigate } from '$app/navigation';
 	import Board from '#lib/components/Board.svelte';
 	import Charms from '#lib/components/Charms.svelte';
+	import Friend from '#lib/components/Friend.svelte';
 	import Ending from '#lib/components/Ending.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Join from '#lib/components/Join.svelte';
@@ -11,7 +12,9 @@
 	import Lesson from '#lib/components/Lesson.svelte';
 	import Paused from '#lib/components/Paused.svelte';
 	import Records from '#lib/components/Records.svelte';
+	import Together from '#lib/components/Together.svelte';
 	import Title from '#lib/components/Title.svelte';
+	import { friend } from '#lib/friend.svelte.js';
 	import { LESSON_STEPS, session } from '#lib/session.svelte.js';
 
 	let main: HTMLElement;
@@ -69,11 +72,16 @@
 		content="A typing game. Tell the story word by word, and the hungry animals sit down to listen instead of taking the rice."
 	/>
 </svelte:head>
-<svelte:window {onkeydown} onpagehide={() => session.keep()} onstorage={() => session.noticed()} />
+<svelte:window
+	{onkeydown}
+	ononline={() => friend.hurry()}
+	onpagehide={() => session.keep()}
+	onstorage={() => session.noticed()}
+/>
 <svelte:document
 	onvisibilitychange={() => {
-		if (!document.hidden) return;
-		session.pause();
+		if (!document.hidden) return friend.hurry();
+		if (!session.live) session.pause();
 		session.keep(); // a phone may close it from here without another word
 	}}
 />
@@ -90,6 +98,8 @@
 	{#key session.turn}
 		{#if session.screen === 'title'}
 			<Title />
+		{:else if session.screen === 'friend'}
+			<Friend />
 		{:else if session.screen === 'board'}
 			<Board />
 		{:else if session.screen === 'join'}
@@ -108,6 +118,7 @@
 			<Ending ending={session.ending} />
 		{/if}
 	{/key}
+	{#if session.live}<Together />{/if}
 </main>
 {#if session.keysShown}<Keys />{/if}
 

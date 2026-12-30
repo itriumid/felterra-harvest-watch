@@ -4,6 +4,8 @@ import { WORDS } from './words.ts';
 import {
 	newRun,
 	step,
+	announce,
+	moving,
 	type,
 	letGo,
 	choose,
@@ -20,6 +22,9 @@ import {
 	ECHO_RESTS,
 	rebuild,
 	MOST,
+	MOST_SENT,
+	NOTICE,
+	CHOOSING,
 	RULES,
 	type Charm,
 	type Run
@@ -496,4 +501,88 @@ test('every letter that words often end in has plenty of words to carry on with'
 	);
 	for (const [letter] of ends)
 		assert.ok(starts(letter) >= 15, `only ${starts(letter)} words start with ${letter}`);
+});
+
+/** Two typists against each other. A guest one of them sends takes a moment to get across. */
+function playMatch(seed: number, speeds: [number, number]) {
+	const LATE = 12;
+	const sides = speeds.map((speed, index) => ({
+		run: newRun(makeNight(seed), 'keyboard', false, true),
+		typist: makeTypist({ speed, habit: 'chainer', seed: seed * 2 + index }),
+		coming: [] as number[]
+	}));
+	for (let tick = 1; sides.every(({ run }) => run.phase !== 'over'); tick++)
+		sides.forEach(({ run, typist, coming }, index) => {
+			step(run);
+			while (coming[0] <= tick) {
+				coming.shift();
+				announce(run);
+			}
+			typist(run);
+			for (const event of run.events.splice(0))
+				if (event.type === 'send') sides[1 - index].coming.push(tick + LATE);
+		});
+	return sides.map(({ run }) => run);
+}
+
+test('in a match, every fourth link sends a guest across, or turns one back first', () => {
+	const run = withWords('reed', 'duck');
+	run.match = newRun(makeNight(1), 'keyboard', false, true).match;
+	Object.assign(run, { links: 3, chain: ['er'] });
+	announce(run);
+	say(run, 'reed');
+	assert.deepEqual(run.match, { due: [], choosing: 0, sent: 0, turned: 1 });
+	run.links = 7;
+	say(run, 'duck');
+	assert.equal(run.match!.sent, 1);
+	assert.deepEqual(
+		run.events.map((event) => event.type).filter((what) => ['return', 'send'].includes(what)),
+		['return', 'send']
+	);
+});
+
+test('sent guests come after their notice, two at most, and pay nothing', () => {
+	const run = newRun(makeNight(1), 'keyboard', false, true);
+	run.wait = 1e6;
+	for (let sent = 0; sent < 3; sent++) announce(run);
+	for (let ticks = 1; ticks < NOTICE; ticks++) step(run);
+	assert.equal(run.guests.length, 0);
+	for (let ticks = 0; ticks < 10; ticks++) step(run);
+	assert.equal(run.guests.filter((guest) => guest.sent).length, MOST_SENT);
+	say(run, run.guests[0].word);
+	assert.equal(run.score, 0);
+	assert.equal(run.links, 1);
+	step(run);
+	assert.equal(run.guests.length, MOST_SENT, 'the one who waited comes in');
+	assert.deepEqual(run.match!.due, []);
+});
+
+test('a match waits for nobody who chooses, and takes the first upgrade for them', () => {
+	const run = newRun(makeNight(1), 'keyboard', false, true);
+	Object.assign(run, { next: 99 });
+	step(run);
+	assert.equal(run.phase, 'charm');
+	const [first] = offered(run);
+	for (let ticks = 1; ticks < CHOOSING; ticks++) step(run);
+	assert.equal(run.phase, 'charm');
+	step(run);
+	assert.equal(run.phase, 'playing');
+	assert.deepEqual(run.charms, [first]);
+	assert.equal(run.tick, CHOOSING + 1);
+});
+
+test('a match plays back the same, whoever was sent and however an upgrade was chosen', () => {
+	for (let seed = 1; seed <= 12; seed++)
+		for (const run of playMatch(seed, [45 + seed * 3, 60])) {
+			const again = rebuild(makeNight(seed), 'keyboard', JSON.parse(JSON.stringify(run.log)), {
+				match: true,
+				until: run.tick
+			});
+			assert.ok(again);
+			assert.equal(again.score, run.score);
+			assert.equal(again.tick, run.tick);
+			assert.equal(again.phase, run.phase);
+			assert.deepEqual(again.match, run.match);
+			assert.equal(moving(again), moving(run));
+		}
 });

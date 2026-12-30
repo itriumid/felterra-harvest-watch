@@ -5,19 +5,24 @@ import type { Figure } from './game/puppets.ts';
 import {
 	CHARM_AFTER,
 	CHARMS,
+	CHOOSING,
 	CROSSING,
 	HUSH,
 	LARGEST_FLOCK,
 	MOST,
+	MOST_SENT,
+	NOTICE,
 	PACE,
 	SACK_WORTH,
 	SACKS,
+	SENDS,
 	SWARM_EVERY,
 	TAKES,
 	TICKS,
 	type Charm
 } from './game/rules.ts';
 import { WORDS, type WordKind } from './game/words.ts';
+import { GRACE } from './match.ts';
 import { RULE } from './names.ts';
 
 export interface Entry {
@@ -160,7 +165,7 @@ export const CHAPTERS: Chapter[] = [
 	{
 		id: 'tellings',
 		name: 'Ways to play',
-		about: 'Each of these has boards of its own.',
+		about: 'Until dawn and endless have boards of their own. A match is only between two friends.',
 		entries: [
 			{
 				id: 'dawn',
@@ -178,6 +183,18 @@ export const CHAPTERS: Chapter[] = [
 					'Scene after scene, each with more guests, until the granary is empty. There is no dawn, so sacks pay nothing: they only keep you going.',
 					`After every ${ORDINALS[SWARM_EVERY]} scene the swarm passes over. Every ${ORDINALS[BOSS_EVERY]} scene is led by the last guest, with the swarm right behind.`
 				]
+			},
+			{
+				id: 'friend',
+				name: 'With a friend',
+				says: [
+					'Send a friend a link, and you tell the same tale at the same moment. The crowd sits between you, and more of them turn to whoever is ahead.',
+					`Every ${ORDINALS[SENDS]} link of a chain sends a guest across. They are announced ${NOTICE / TICKS} seconds ahead. If one is on the way to you, your chain turns them back instead of sending one.`,
+					`A sent guest pays nothing, but their word can carry your chain on. There are never more than ${MOST_SENT} of them on your stage.`,
+					'Whoever runs out of rice first loses. If both stories hold until dawn, the higher score wins.',
+					`A match can't be paused, and an upgrade is chosen for you after ${CHOOSING / TICKS} seconds. If your connection drops, tell on: you have ${GRACE / 1000} seconds to come back.`
+				],
+				facts: [['Played with', 'The same as your friend: two keyboards, or two phones']]
 			},
 			{
 				id: 'paces',

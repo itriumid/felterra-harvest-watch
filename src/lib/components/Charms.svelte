@@ -16,7 +16,9 @@
 		<h2 class="cut" in:comes|global={{ down: '-60cqh' }} out:leaves|global={{ down: '-60cqh' }}>
 			The Elder lends you something
 			<span>
-				{session.pace === 'touch' ? 'Tap the one you want' : 'Type its word, or click it'}
+				{session.pace === 'touch'
+					? 'Tap the one you want'
+					: 'Type its word, or click it'}{#if session.live}, or take the first in {session.seconds}{/if}
 			</span>
 		</h2>
 		<div class="cards">

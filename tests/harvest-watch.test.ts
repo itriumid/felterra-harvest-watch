@@ -201,8 +201,7 @@ test('what a menu word means comes up on hover, on focus and when held', async (
 	await page.keyboard.press('Escape');
 	await expect(tip).toHaveCount(0);
 	await page.mouse.move(2, 2);
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('ArrowDown');
+	for (let steps = 0; steps < 3; steps++) await page.keyboard.press('ArrowDown');
 	await expect(tip).toContainText('how a chain works');
 	// The mouse passing by doesn't take it from the keyboard.
 	await page.getByRole('button', { name: 'learn' }).hover();
@@ -294,6 +293,8 @@ test('the wiki meets level AA', async ({ page }) => {
 test('menus and cards can be typed, and walked with the arrows', async ({ page, isMobile }) => {
 	test.skip(isMobile, 'Phones tap');
 	await open(page);
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('button', { name: 'friend' })).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await expect(page.getByRole('button', { name: 'endless' })).toBeFocused();
 	await page.keyboard.type('play');
@@ -763,13 +764,14 @@ test('every name on the map has room of its own', async ({ page }) => {
 	for (const [width, height] of [
 		[360, 640],
 		[390, 844],
+		[740, 340],
 		[844, 390],
 		[820, 1180],
 		[1440, 810]
 	]) {
 		await resize(page, width, height);
 		await arrived(page);
-		await expect(names).toHaveCount(7);
+		await expect(names).toHaveCount(8);
 		const boxes = await names.evaluateAll((all) =>
 			all.map((one) => {
 				const { left, right, top, bottom } = one.getBoundingClientRect();

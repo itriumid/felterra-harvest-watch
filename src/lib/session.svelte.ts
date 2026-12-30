@@ -2,14 +2,16 @@
 // The rules (`game/rules.ts`) stay plain. The run changes 60 times a second, so it isn't reactive;
 // what the page shows of it is copied out when something happens.
 
-import { goto } from '$app/navigation';
+import { goto, replaceState } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { read, write } from './store.ts';
 import { CHARMS, RULES, TICKS } from './game/rules.ts';
 import {
 	accuracy,
+	announce,
 	choose,
 	letGo,
+	moving,
 	newRun,
 	offered,
 	rebuild,
@@ -27,10 +29,20 @@ import * as sound from './game/sound.ts';
 import * as online from './online.ts';
 import { owned, type Owned } from './kit.ts';
 import { board } from './board.svelte.ts';
+import { friend } from './friend.svelte.ts';
 import { outdated } from './told.ts';
 
 export type Screen =
-	'title' | 'board' | 'join' | 'records' | 'lesson' | 'play' | 'paused' | 'charm' | 'ending';
+	| 'title'
+	| 'friend'
+	| 'board'
+	| 'join'
+	| 'records'
+	| 'lesson'
+	| 'play'
+	| 'paused'
+	| 'charm'
+	| 'ending';
 
 /** Where in the village each screen is. A name is asked for wherever you are. */
 const PLACES: Record<Screen, Where | null> = {
@@ -38,6 +50,7 @@ const PLACES: Record<Screen, Where | null> = {
 	board: 'board',
 	records: 'board',
 	join: null,
+	friend: null,
 	lesson: 'learn',
 	play: 'play',
 	paused: 'play',
@@ -130,6 +143,10 @@ class Session {
 	endless = $state(false);
 	/** The run has ended, though its last moment may still be on stage. */
 	over = $state(false);
+	/** This run is one half of a match, so it can't wait. */
+	live = $state(false);
+	/** Whole seconds until a match begins, or until an upgrade is chosen for whoever doesn't. */
+	seconds = $state(0);
 	/** The upgrades this run has, and what each is doing. */
 	kit = $state.raw<Owned[]>([]);
 	offers = $state.raw<Charm[]>([]);
@@ -156,6 +173,7 @@ class Session {
 		return [
 			...(this.unfinished ? ['continue'] : []),
 			'play',
+			'friend',
 			'endless',
 			'learn',
 			'board',
@@ -185,6 +203,10 @@ class Session {
 	#spare = 0; // time not yet turned into ticks
 	#typist: ((run: Run) => void) | null = null;
 	#calm: MediaQueryList | null = null;
+	/** Which match on this link the run belongs to. */
+	#round = 0;
+	/** It began as a match, so its score doesn't count anywhere. */
+	#shared = false;
 
 	/** Opens the game on this canvas. Returns what closes it again. */
 	start(canvas: HTMLCanvasElement) {
@@ -208,7 +230,8 @@ class Session {
 			this.#advance(elapsed);
 			stage.draw(this.#run, elapsed, {
 				shade: this.#shade(),
-				seen: this.screen === 'play' || this.screen === 'lesson'
+				seen: this.screen === 'play' || this.screen === 'lesson',
+				rival: this.live ? friend.rival && { ...friend.rival, name: friend.name } : null
 			});
 		};
 		// The first picture is drawn at once, so the canvas is never seen empty. It doesn't wait for the
@@ -216,8 +239,10 @@ class Session {
 		frame(last);
 		this.ready = true;
 		if (this.#flags.has('auto')) this.#playItself();
+		else if (this.#flags.has('with')) this.invite(this.#flags.get('with'));
 		return () => {
 			this.keep();
+			this.#hangUp();
 			cancelAnimationFrame(request);
 			stage.close();
 			sound.music('quiet');
@@ -230,6 +255,7 @@ class Session {
 		// still hand out the old one, and it mustn't reload that over and over.
 		if (this.#shown) void this.#renew();
 		this.keep(); // first, while this is still the run's own night
+		this.#hangUp();
 		this.number = Number(this.#flags.get('night')) || nightAt(Date.now());
 		this.#run = null;
 		this.unfinished = this.#left();
@@ -262,6 +288,7 @@ class Session {
 	/** Starts a fresh telling of tonight's tale: until dawn, or until the granary is empty. */
 	async begin(endless = false) {
 		if (this.off) return;
+		this.#hangUp();
 		this.off = true;
 		sound.wake();
 		const from = this.#shown;
@@ -279,6 +306,7 @@ class Session {
 		this.#shuffle(this.#ranked?.seed);
 		this.#run = newRun(this.#night, this.pace, endless);
 		this.#id = chance();
+		this.#shared = false;
 		this.tale = this.#night.tale.title;
 		this.over = false;
 		this.#spare = 0;
@@ -288,10 +316,103 @@ class Session {
 		sound.music('play', 0);
 	}
 
+	/** Opens a match and shows the link to it, or answers a friend's. */
+	invite(words: string | null = null) {
+		if (words && words !== friend.asked && !friend.knows(words)) {
+			// Whoever opens the link says when they're ready. Browsers want a press before any sound, too.
+			friend.asked = words;
+			return this.#show('friend');
+		}
+		this.#round = 0;
+		friend.call(words, this.pace, {
+			seated: (seat) => {
+				if (seat.round === this.#round && this.#run) return; // only the line was gone
+				this.#round = seat.round;
+				this.number = seat.night;
+				this.pace = seat.pace;
+				this.#shuffle(seat.seed);
+				this.#run = null;
+				if (seat.begins !== null) this.#meet(seat.log, seat.tick);
+				else if (this.screen !== 'friend') this.#show('friend');
+			},
+			begins: () => this.#meet(),
+			decided: () => this.#decided(),
+			beat: () => document.hidden && this.#advance(0)
+		});
+		this.#address(friend.words);
+		this.#show('friend');
+	}
+	/** Puts the match in the page's address, so that a reload finds it again. */
+	#address(words: string | null) {
+		if (new URLSearchParams(location.search).get('with') === words) return;
+		if (words) replaceState(resolve(`/?with=${words}`), {});
+		else replaceState(resolve('/'), {});
+	}
+	#hangUp() {
+		if (!friend.words && !friend.asked) return;
+		this.#typist = null;
+		if (friend.words && !friend.verdict && !friend.closed && !this.going) friend.leave();
+		else friend.hangUp();
+		this.live = false;
+		if (!this.going) this.#address(null);
+	}
+
+	/** Both are here. The stage is set while the last seconds go by. */
+	#meet(log: Entry[] = [], tick = 0) {
+		sound.wake();
+		this.endless = false;
+		this.#ranked = null;
+		this.#shared = this.live = true;
+		this.#run =
+			rebuild(this.#night, this.pace, log, { match: true, until: tick }) ??
+			newRun(this.#night, this.pace, false, true);
+		void this.#rehearse();
+		this.tale = this.#night.tale.title;
+		this.over = false;
+		this.ending = null;
+		this.#stage?.reset();
+		this.#stage?.fill(this.#run.listeners, this.#shade());
+		this.#tally();
+		this.#show('play');
+		sound.newSong();
+		sound.music('play', this.#run.scene);
+		if (this.#run.phase === 'charm') this.#offer(this.#run);
+	}
+	/** For development: ?types=60 types in a match by itself. Only here, or it would play for people. */
+	async #rehearse() {
+		const speed = Number(this.#flags.get('types'));
+		if (!speed || location.hostname !== 'localhost') return;
+		const { makeTypist } = await import('./game/typists.ts');
+		this.#typist = makeTypist({ speed, habit: 'chainer', seed: speed });
+	}
+	/** The match is over, for whatever reason. The last moment stays on stage a little longer. */
+	#decided() {
+		const run = this.#run;
+		sound.music('quiet');
+		if (friend.verdict?.won === friend.seat) sound.dawn();
+		setTimeout(() => this.#run === run && friend.verdict && this.#show('friend'), run ? 900 : 0);
+	}
+	/** Whose friend has left can still tell the tale to its end. */
+	finishAlone() {
+		const run = this.#run;
+		if (!run || run.phase === 'over') return this.menu();
+		friend.hangUp();
+		this.#address(null);
+		this.live = false;
+		run.match = null;
+		this.#spare = 0;
+		if (run.phase === 'charm') this.#offer(run);
+		else this.resume();
+	}
+	/** Can it? */
+	get unfinishedTale() {
+		return !!this.#run && this.#run.phase !== 'over';
+	}
+
 	/** Remembers the run being played, in case the page closes. One without a letter isn't worth it. */
 	keep() {
 		const run = this.#run;
-		if (!run?.log.length || this.#flags.has('auto') || this.#moved()) return;
+		if (!run?.log.length || this.#flags.has('auto') || this.#shared || this.#moved()) return;
 		if (!['play', 'paused', 'charm'].includes(this.screen)) return;
 		const { tick, log, pace, endless, scene, score } = run;
 		const kept: Unfinished = {
@@ -344,6 +465,7 @@ class Session {
 			return this.menu();
 		}
 		this.#id = left.id;
+		this.#shared = false;
 		write('unfinished', { ...left, tab: this.#tab });
 		this.pace = pace;
 		this.endless = endless;
@@ -366,13 +488,15 @@ class Session {
 	}
 
 	pause() {
-		if (this.screen !== 'play' || this.over || this.#typist) return;
+		if (this.screen !== 'play' || this.over || (this.#typist && !this.#shared)) return;
 		this.#show('paused');
-		sound.music('quiet');
+		if (!this.live) sound.music('quiet');
 	}
 
 	resume() {
 		this.#spare = 0;
+		// A match went on meanwhile, and may have come to an upgrade.
+		if (this.#run?.phase === 'charm') return this.#offer(this.#run);
 		this.#show('play');
 		sound.music('play', this.#run?.scene);
 	}
@@ -380,7 +504,8 @@ class Session {
 	/** The button in the corner. */
 	leave() {
 		if (this.screen === 'lesson') this.endLesson();
-		else if (this.screen === 'charm') this.menu();
+		else if (this.screen === 'charm' && !this.live) this.menu();
+		else if (this.screen === 'charm') this.#show('paused');
 		else if (this.screen === 'paused') this.resume();
 		else this.pause();
 	}
@@ -425,6 +550,7 @@ class Session {
 		if (this.screen === 'charm') this.#take(word as Charm);
 		else if (word === 'continue') this.continue();
 		else if (word === 'play') this.begin();
+		else if (word === 'friend') this.invite();
 		else if (word === 'endless') this.begin(true);
 		else if (word === 'learn') this.learn();
 		else if (word === 'board') this.showBoard();
@@ -439,6 +565,8 @@ class Session {
 		if (this.words.length) return this.#spell(character);
 		const run = this.#run;
 		if (!run || (this.screen !== 'play' && this.screen !== 'lesson')) return;
+		// A match that hasn't begun, or is decided, takes no letters.
+		if (this.live && (friend.verdict || friend.tick() < 0)) return;
 		const before = this.#snapshot(run);
 		const word = run.typed + character;
 		const result = type(run, character);
@@ -474,7 +602,7 @@ class Session {
 				this.taken = null;
 				if (this.#run !== run) return;
 				const before = this.#snapshot(run);
-				choose(run, charm);
+				choose(run, charm); // unless a match has just chosen for them
 				this.#spare = 0;
 				this.#show('play');
 				this.#react(run, before);
@@ -493,14 +621,14 @@ class Session {
 	}
 
 	#finish(run: Run) {
-		if (this.#run !== run) return;
+		if (this.#run !== run || this.live) return; // the server says how a match ends
 		const ranked = this.#moved() ? null : this.#ranked;
 		if (ranked === this.#ranked && read<Unfinished>('unfinished')?.id === this.#id)
 			write('unfinished', null);
 		const before = this.#bestScore(run.endless);
 		// Anyone can send a link where the game plays itself. Such a run is shown, but it isn't the
 		// player's, so it's only kept while developing.
-		const kept = !this.#flags.has('auto') || location.hostname === 'localhost';
+		const kept = !this.#shared && (!this.#flags.has('auto') || location.hostname === 'localhost');
 		if (kept && run.score > before) write(this.#bestKey(run.endless), run.score);
 		const result: Result = {
 			night: this.number,
@@ -699,6 +827,7 @@ class Session {
 
 	#advance(elapsed: number) {
 		const run = this.#run;
+		if (run && this.live) return this.#follow(run);
 		if (!run || this.screen !== 'play' || run.phase !== 'playing') return;
 		this.#spare += elapsed * TICKS;
 		while (this.#spare >= 1 && run.phase === 'playing') {
@@ -709,6 +838,46 @@ class Session {
 			if (run.events.length) this.#react(run, before);
 		}
 		this.#equip();
+	}
+
+	/** A match goes by the server's clock, whatever is on this screen. */
+	#follow(run: Run) {
+		if (friend.verdict) return; // it stays as it was, for whoever tells it to the end
+		const tick = friend.tick();
+		// After an upgrade the tick may be a little ahead of the last one drawn, but never by much.
+		const late = tick - run.tick > 2 * TICKS;
+		const met = run.log.filter(([, what]) => what === 'guest').length;
+		for (let more = friend.sent - met; more > 0 && tick >= 0; more--) announce(run);
+		if (run.events.length) this.#react(run, this.#snapshot(run));
+		const before = this.screen;
+		while (run.tick < tick && moving(run)) {
+			const was = late ? null : this.#snapshot(run);
+			step(run);
+			if (run.phase === 'playing') this.#typist?.(run);
+			if (was && run.events.length) this.#react(run, was);
+			// The page was away. What was missed isn't played back, only how it turned out.
+			else if (late) run.events.length = 0;
+		}
+		if (late) this.#caughtUp(run);
+		else if (
+			before === 'charm' &&
+			this.screen === 'charm' &&
+			run.phase === 'playing' &&
+			!this.taken
+		)
+			this.#show('play');
+		const left = run.phase === 'charm' ? (run.match?.choosing ?? 0) : Math.max(0, -tick);
+		this.seconds = Math.ceil(left / TICKS);
+		friend.tell(run);
+		this.#equip();
+	}
+	#caughtUp(run: Run) {
+		this.#stage?.fill(run.listeners, this.#shade());
+		this.#tally();
+		if (run.phase === 'over') this.over = true;
+		else if (this.screen === 'friend') return;
+		else if (run.phase === 'charm') this.#offer(run);
+		else if (this.screen === 'charm') this.#show('play');
 	}
 
 	/** Shows and plays whatever just happened. */

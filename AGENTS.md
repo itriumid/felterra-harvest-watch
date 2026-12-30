@@ -115,11 +115,15 @@ Workers Builds deploys `main`, so **anything merged ships.**
 - **The bot check loads only when a name is asked for or a score goes to the board.** It's the one thing that comes from
   another address, `challenges.cloudflare.com`. Don't add a second.
 - **The game never needs the server.** Without it a run still starts within a second; it just isn't
-  checked. `?seed`, `?night` and `?auto` never ask for one.
+  checked. `?seed`, `?night` and `?auto` never ask for one. Only a match can't do without.
 - **Balance is measured.** After changing words, speeds, pay or upgrades, run `pnpm balance` and
   `pnpm balance charms`, and give the numbers before and after.
 - **A run that was left can go on.** The browser keeps its letters (`keep` in the session) and `rebuild` plays them
   again up to that moment. Whatever a run needs has to come out of its letters, or it's missing afterwards.
+- **In a match the server's clock leads.** Each browser plays its own run up to `friend.tick()`, upgrades included, so
+  nothing can pause it. `src/lib/match.ts` is all that's said between them, and `referee.ts` plays both runs again. Guests
+  are told as a total and letters by their place in the log, so a broken line loses nothing and counts nothing twice.
+- **Matches need the built game:** `tools/adapter.ts` adds the Durable Object, which `pnpm dev` doesn't have.
 - **The run isn't reactive.** It changes 60 times a second, so `src/lib/session.svelte.ts` keeps it
   as a plain object and copies out what the page shows.
 - **The loop asks for its next frame first,** and the stage ignores sizes under 2 pixels. Both keep
