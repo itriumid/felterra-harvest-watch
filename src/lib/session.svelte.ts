@@ -434,6 +434,7 @@ class Session {
 
 	/** Has another tab gone on with this run? Then it's that one's to keep and to finish. */
 	#moved() {
+		if (this.#shared) return false; // the run that's kept is another one
 		const kept = read<Unfinished>('unfinished');
 		return !!this.#run && kept?.id === this.#id && kept.tab !== this.#tab;
 	}
@@ -623,8 +624,8 @@ class Session {
 	#finish(run: Run) {
 		if (this.#run !== run || this.live) return; // the server says how a match ends
 		const ranked = this.#moved() ? null : this.#ranked;
-		if (ranked === this.#ranked && read<Unfinished>('unfinished')?.id === this.#id)
-			write('unfinished', null);
+		const own = !this.#shared && ranked === this.#ranked;
+		if (own && read<Unfinished>('unfinished')?.id === this.#id) write('unfinished', null);
 		const before = this.#bestScore(run.endless);
 		// Anyone can send a link where the game plays itself. Such a run is shown, but it isn't the
 		// player's, so it's only kept while developing.
